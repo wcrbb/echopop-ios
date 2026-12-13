@@ -6,7 +6,7 @@ import '../services/ai_chat_service.dart';
 import '../services/feedback_service.dart';
 import '../services/storage_service.dart';
 
-/// 流利说「精选」同款选课与定制中心：
+/// 教材切换与 AI 岗位定制中心：
 /// 支持 [系统教材 | 各行各业 | 我的定制 | 我的收藏]，选定任意教材一键切换主线学习内容！
 class CourseLibraryTab extends StatefulWidget {
   final List<CourseBook> books;
@@ -32,12 +32,20 @@ class CourseLibraryTab extends StatefulWidget {
 
 class _CourseLibraryTabState extends State<CourseLibraryTab> {
   final AiChatService _ai = AiChatService();
+  final TextEditingController _roleSearchCtrl = TextEditingController();
 
   int _topSection = 2; // 0: 我的收藏, 1: 我的定制, 2: 系统教材 (default), 3: 各行各业
   String _subFilter = '全部';
   int _selectedIndustryIdx = 0;
-  final Set<String> _favoriteBookIds = {'social_core', 'daily_life_100'};
+  String _roleSearchQuery = '';
+  final Set<String> _favoriteBookIds = {'roadmap_180', 'overseas_living'};
   bool _generatingBook = false;
+
+  @override
+  void dispose() {
+    _roleSearchCtrl.dispose();
+    super.dispose();
+  }
 
   Future<void> _promptCustomCourse([String? prefilledTopic]) async {
     final ctrl = TextEditingController(text: prefilledTopic ?? '');
@@ -198,17 +206,11 @@ class _CourseLibraryTabState extends State<CourseLibraryTab> {
                     'Basic Words（${firstLesson.words.length} 个核心词）',
                     completedNodes.contains('${firstLesson.id}_words'),
                   ),
-                  _previewStepRow(
-                    2,
-                    '核心句式',
-                    'Sentence Patterns（${firstLesson.patterns.length} 组万能母句）',
-                    completedNodes.contains('${firstLesson.id}_patterns'),
-                  ),
                   for (int i = 0; i < firstLesson.dialogues.length; i++)
                     _previewStepRow(
-                      3 + i,
+                      2 + i,
                       '对话 ${i + 1}',
-                      'Dialogue ${i + 1}（情景双人对话）',
+                      'Dialogue ${i + 1}（滚雪球双人对话）',
                       completedNodes.contains('${firstLesson.id}_dlg_$i'),
                     ),
                 ],
@@ -383,7 +385,7 @@ class _CourseLibraryTabState extends State<CourseLibraryTab> {
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
-              children: ['全部', '通用', '海外出行', '职场提升'].map((cat) {
+              children: CourseCatalog.systemCategories.map((cat) {
                 final sel = _subFilter == cat;
                 return Padding(
                   padding: const EdgeInsets.only(right: 8),
@@ -678,157 +680,196 @@ class _CourseLibraryTabState extends State<CourseLibraryTab> {
     );
   }
 
-  /// 流利说截图11同款：「各行各业」左栏行业 + 右栏岗位一键选课/定制
+  /// 招聘软件级全行业全岗位（15 大行业 × 125+ 具体岗位 + 实时岗位搜索）
   Widget _buildIndustriesView(ColorScheme cs) {
     final activeGroup = CourseCatalog.industries[_selectedIndustryIdx];
+    final q = _roleSearchQuery.trim().toLowerCase();
+
+    final searchHits = <({String group, String role})>[];
+    if (q.isNotEmpty) {
+      for (final g in CourseCatalog.industries) {
+        for (final r in g.roles) {
+          if (r.toLowerCase().contains(q) ||
+              g.groupName.toLowerCase().contains(q)) {
+            searchHits.add((group: g.groupName, role: r));
+          }
+        }
+      }
+    }
 
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-          child: TextButton(
-            onPressed: _generatingBook ? null : () => _promptCustomCourse(),
-            child: const Text(
-              '找不到自己的岗位？点此定制专属课程！',
-              style: TextStyle(
-                color: Color(0xFF1E9E54),
-                fontWeight: FontWeight.bold,
-                decoration: TextDecoration.underline,
-              ),
-            ),
-          ),
-        ),
-        const Divider(height: 1),
-        Expanded(
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
           child: Row(
             children: [
-              // Left Industry Column
-              SizedBox(
-                width: 132,
-                child: ListView.builder(
-                  itemCount: CourseCatalog.industries.length,
-                  itemBuilder: (context, i) {
-                    final cat = CourseCatalog.industries[i];
-                    final sel = i == _selectedIndustryIdx;
-                    return InkWell(
-                      onTap: () {
-                        FeedbackService.instance.select();
-                        setState(() => _selectedIndustryIdx = i);
-                      },
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 15,
-                        ),
-                        color: sel
-                            ? cs.primaryContainer.withValues(alpha: 0.45)
-                            : Colors.transparent,
-                        child: Row(
-                          children: [
-                            if (sel)
-                              Container(
-                                width: 4,
-                                height: 16,
-                                margin: const EdgeInsets.only(right: 8),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFF28C76F),
-                                  borderRadius: BorderRadius.circular(4),
-                                ),
-                              ),
-                            Expanded(
-                              child: Text(
-                                cat.groupName,
-                                style: TextStyle(
-                                  fontSize: 13.5,
-                                  fontWeight:
-                                      sel ? FontWeight.bold : FontWeight.normal,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
+              Expanded(
+                child: TextField(
+                  controller: _roleSearchCtrl,
+                  decoration: InputDecoration(
+                    hintText: '搜索 15 大行业 125+ 岗位（如：前端、护士、外贸、空乘）',
+                    prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                    suffixIcon: q.isNotEmpty
+                        ? IconButton(
+                            icon: const Icon(Icons.clear_rounded, size: 18),
+                            onPressed: () {
+                              _roleSearchCtrl.clear();
+                              setState(() => _roleSearchQuery = '');
+                            },
+                          )
+                        : null,
+                    isDense: true,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(22),
+                    ),
+                  ),
+                  onChanged: (v) => setState(() => _roleSearchQuery = v),
                 ),
               ),
-              const VerticalDivider(width: 1),
-              // Right Specific Job Roles
-              Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.all(14),
-                  children: [
-                    Text(
-                      activeGroup.groupName,
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: cs.onSurfaceVariant,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    for (final role in activeGroup.roles)
-                      Card(
-                        elevation: 0,
-                        margin: const EdgeInsets.only(bottom: 10),
-                        color: cs.surfaceContainerLow,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          side: BorderSide(
-                            color: cs.outlineVariant.withValues(alpha: 0.5),
-                          ),
-                        ),
-                        child: ListTile(
-                          title: Text(
-                            role,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 14.5,
-                            ),
-                          ),
-                          subtitle: Text(
-                            _findMatchingBuiltInBook(role) != null
-                                ? '✅ 已内置精校教材，点击直接切换'
-                                : '✨ 点击由 AI 为该岗位定制专属主线课',
-                            style: const TextStyle(fontSize: 12),
-                          ),
-                          trailing: const Icon(Icons.chevron_right_rounded),
-                          onTap: () {
-                            final hit = _findMatchingBuiltInBook(role);
-                            if (hit != null) {
-                              _showBookPreviewSheet(hit);
-                            } else {
-                              _promptCustomCourse(role);
-                            }
-                          },
-                        ),
-                      ),
-                  ],
-                ),
+              const SizedBox(width: 8),
+              FilledButton.tonalIcon(
+                onPressed: _generatingBook
+                    ? null
+                    : () => _promptCustomCourse(q.isNotEmpty ? _roleSearchCtrl.text : null),
+                icon: const Icon(Icons.auto_awesome_rounded, size: 16),
+                label: const Text('自定义岗位'),
               ),
             ],
           ),
         ),
+        const Divider(height: 1),
+        Expanded(
+          child: q.isNotEmpty
+              ? ListView(
+                  padding: const EdgeInsets.all(14),
+                  children: [
+                    if (searchHits.isEmpty)
+                      ListTile(
+                        leading: const Icon(Icons.auto_awesome_rounded,
+                            color: Color(0xFF28C76F)),
+                        title: Text('未找到现成词条，点击直接为「${_roleSearchCtrl.text}」生成专属岗位课程'),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () => _promptCustomCourse(_roleSearchCtrl.text),
+                      )
+                    else
+                      for (final hit in searchHits)
+                        Card(
+                          elevation: 0,
+                          margin: const EdgeInsets.only(bottom: 8),
+                          color: cs.surfaceContainerLow,
+                          child: ListTile(
+                            title: Text(hit.role,
+                                style: const TextStyle(fontWeight: FontWeight.bold)),
+                            subtitle: Text('所属行业：${hit.group}'),
+                            trailing: const Icon(Icons.chevron_right_rounded),
+                            onTap: () => _promptCustomCourse(hit.role),
+                          ),
+                        ),
+                  ],
+                )
+              : Row(
+                  children: [
+                    SizedBox(
+                      width: 144,
+                      child: ListView.builder(
+                        itemCount: CourseCatalog.industries.length,
+                        itemBuilder: (context, i) {
+                          final cat = CourseCatalog.industries[i];
+                          final sel = i == _selectedIndustryIdx;
+                          return InkWell(
+                            onTap: () {
+                              FeedbackService.instance.select();
+                              setState(() => _selectedIndustryIdx = i);
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 11,
+                                vertical: 13,
+                              ),
+                              color: sel
+                                  ? cs.primaryContainer.withValues(alpha: 0.45)
+                                  : Colors.transparent,
+                              child: Row(
+                                children: [
+                                  if (sel)
+                                    Container(
+                                      width: 4,
+                                      height: 16,
+                                      margin: const EdgeInsets.only(right: 7),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFF28C76F),
+                                        borderRadius: BorderRadius.circular(4),
+                                      ),
+                                    ),
+                                  Expanded(
+                                    child: Text(
+                                      cat.groupName,
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: sel
+                                            ? FontWeight.bold
+                                            : FontWeight.normal,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                    const VerticalDivider(width: 1),
+                    Expanded(
+                      child: ListView(
+                        padding: const EdgeInsets.all(14),
+                        children: [
+                          Text(
+                            '${activeGroup.groupName}（共 ${activeGroup.roles.length} 个热门岗位）',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: cs.onSurfaceVariant,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          for (final role in activeGroup.roles)
+                            Card(
+                              elevation: 0,
+                              margin: const EdgeInsets.only(bottom: 9),
+                              color: cs.surfaceContainerLow,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                                side: BorderSide(
+                                  color:
+                                      cs.outlineVariant.withValues(alpha: 0.5),
+                                ),
+                              ),
+                              child: ListTile(
+                                dense: true,
+                                title: Text(
+                                  role,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 14,
+                                  ),
+                                ),
+                                subtitle: const Text(
+                                  '按该岗位真实工作场景滚雪球定制主线课程',
+                                  style: TextStyle(fontSize: 11.5),
+                                ),
+                                trailing:
+                                    const Icon(Icons.chevron_right_rounded),
+                                onTap: () => _promptCustomCourse(role),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+        ),
       ],
     );
-  }
-
-  CourseBook? _findMatchingBuiltInBook(String role) {
-    if (role.contains('程序员') || role.contains('软件')) {
-      return widget.books.where((b) => b.id == 'programmer_it').firstOrNull;
-    }
-    if (role.contains('外贸') || role.contains('进出口')) {
-      return widget.books.where((b) => b.id == 'foreign_trade').firstOrNull;
-    }
-    if (role.contains('自由行') || role.contains('酒店')) {
-      return widget.books.where((b) => b.id == 'travel_abroad').firstOrNull;
-    }
-    if (role.contains('餐厅') || role.contains('超市')) {
-      return widget.books.where((b) => b.id == 'daily_life_100').firstOrNull;
-    }
-    if (role.contains('健身')) {
-      return widget.books.where((b) => b.id == 'fitness_health').firstOrNull;
-    }
-    return null;
   }
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../models/app_settings.dart';
+import '../models/course_models.dart';
 import '../services/backup_service.dart';
 import '../services/feedback_service.dart';
 import '../services/lan_sync_service.dart';
@@ -72,6 +73,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _testingTranscribe = false;
   String? _testMicPath;
   String? _testMicStatus;
+
+  // Kokoro Neural Multi-Speaker Human Voice Pack state
+  double _kokoroProgress = 0.0;
+  String? _kokoroStatusMsg;
 
   @override
   void initState() {
@@ -257,6 +262,36 @@ class _SettingsScreenState extends State<SettingsScreen> {
       });
     } else {
       setState(() => _testMicStatus = '⚠️ 未授予麦克风权限，请在系统设置中允许录音');
+    }
+  }
+
+  Future<void> _downloadKokoroInSettings() async {
+    if (widget.voice.isDownloadingKokoro) return;
+    FeedbackService.instance.select();
+    setState(() {
+      _kokoroProgress = 0.02;
+      _kokoroStatusMsg = '正在连接高速语音源...';
+    });
+    try {
+      await widget.voice.downloadAndInstallKokoroVoicePack(
+        onProgress: (p, msg) {
+          if (!mounted) return;
+          setState(() {
+            _kokoroProgress = p;
+            _kokoroStatusMsg = msg;
+          });
+        },
+      );
+      if (!mounted) return;
+      FeedbackService.instance.complete();
+      setState(() {
+        _kokoroStatusMsg = '🎉 11 位英美真人音色引擎已激活！点下方任意外教即可试听真嗓音！';
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _kokoroStatusMsg = '⚠️ 下载或解压失败：$e';
+      });
     }
   }
 
@@ -778,6 +813,117 @@ class _SettingsScreenState extends State<SettingsScreen> {
               Text(
                 '💡 统一美式英语，彻底消除英美混杂与音量忽大忽小。',
                 style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: widget.voice.isKokoroReady
+                      ? const Color(0xFFEAFBF0)
+                      : cs.surfaceContainerHighest.withValues(alpha: 0.5),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: widget.voice.isKokoroReady
+                        ? const Color(0xFF28C76F).withValues(alpha: 0.6)
+                        : cs.outlineVariant,
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.record_voice_over_rounded,
+                          color: widget.voice.isKokoroReady
+                              ? const Color(0xFF1E9E54)
+                              : cs.primary,
+                          size: 20,
+                        ),
+                        const SizedBox(width: 8),
+                        const Expanded(
+                          child: Text(
+                            '🎙️ Kokoro 多角色真人离线语音包（永久免费）',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 14,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      widget.voice.isKokoroReady
+                          ? '✅ 已激活！6 位男女/英美/少年外教均已匹配独立真人神经网络嗓音，永久离线免流量、不限次数。'
+                          : '💡 安卓平板默认仅自带 1 个机械女声。下载此语音包 (~98MB) 后，男女外教与少年角色将全部切换为饱满自然的真人嗓音，下载一次永久离线可用！',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: Colors.black87,
+                        height: 1.4,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    if (!widget.voice.isKokoroReady) ...[
+                      if (widget.voice.isDownloadingKokoro) ...[
+                        LinearProgressIndicator(
+                          value: _kokoroProgress.clamp(0.02, 1.0),
+                          minHeight: 7,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        const SizedBox(height: 6),
+                      ] else
+                        FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: const Color(0xFF28C76F),
+                          ),
+                          onPressed: _downloadKokoroInSettings,
+                          icon: const Icon(Icons.download_rounded, size: 18),
+                          label: const Text('一键免费下载多角色真人语音包 (~98MB)'),
+                        ),
+                    ],
+                    if (_kokoroStatusMsg != null) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        _kokoroStatusMsg!,
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF1E9E54),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 10),
+                    const Text(
+                      '🔊 点击试听 6 位外教音色：',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.black87,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: AiTutorProfile.all.map((t) {
+                        return ActionChip(
+                          avatar: CircleAvatar(
+                            backgroundImage: AssetImage(t.assetPath),
+                          ),
+                          label: Text(
+                            '${t.name} · ${t.badgeZh}',
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                          onPressed: () {
+                            FeedbackService.instance.select();
+                            widget.voice.speak(t.greetingEn, tutor: t);
+                          },
+                        );
+                      }).toList(),
+                    ),
+                  ],
+                ),
               ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,

@@ -29,6 +29,7 @@ class StorageService {
   static const _keyExtraWordsPrefix = 'extra_words_';
   static const _keyRecentBooksV4 = 'recent_books_v4';
   static const _keyFlashcardMasteredV4 = 'flashcard_mastered_v4';
+  static const _keyAppendedUnitsPrefix = 'appended_units_v41_';
 
   SharedPreferences? _prefs;
   Map<int, LessonStage> _curatedStages = {};
@@ -540,7 +541,27 @@ class StorageService {
   }
 
   List<String> getRecentBookIds() {
-    return _prefs?.getStringList(_keyRecentBooksV4) ?? ['social_core'];
+    return _prefs?.getStringList(_keyRecentBooksV4) ?? ['roadmap_180'];
+  }
+
+  List<CourseUnit> getAppendedUnitsForBook(String bookId) {
+    final raw = _prefs?.getString('$_keyAppendedUnitsPrefix$bookId');
+    if (raw == null || raw.isEmpty) return [];
+    try {
+      return (jsonDecode(raw) as List<dynamic>)
+          .map((e) => CourseUnit.fromJson(e as Map<String, dynamic>))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> appendUnitToBook(String bookId, CourseUnit unit) async {
+    final all = [...getAppendedUnitsForBook(bookId), unit];
+    await _prefs?.setString(
+      '$_keyAppendedUnitsPrefix$bookId',
+      jsonEncode(all.map((e) => e.toJson()).toList()),
+    );
   }
 
   Future<void> recordRecentBook(String bookId) async {

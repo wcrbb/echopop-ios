@@ -1,13 +1,16 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math';
 import 'dart:typed_data';
+import 'package:archive/archive.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
+import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 import '../models/app_settings.dart';
 import '../models/course_models.dart';
 
@@ -50,6 +53,16 @@ class VoiceService {
   AppSettings _latestSettings = const AppSettings();
   Map<String, String>? _cachedMaleVoice;
   Map<String, String>? _cachedFemaleVoice;
+
+  // Kokoro-82M Multi-Speaker Neural Human TTS Engine (11 studio voices, 100% free & offline!)
+  static const String kokoroPackUrl =
+      'https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-int8-en-v0_19.tar.bz2';
+  sherpa.OfflineTts? _kokoroTts;
+  bool _kokoroInstalled = false;
+  bool _downloadingKokoro = false;
+
+  bool get isKokoroReady => _kokoroTts != null && _kokoroInstalled;
+  bool get isDownloadingKokoro => _downloadingKokoro;
 
   // Diagnostics exposed for Settings -> Tablet Mic Self-Test
   int lastRawPeakPercent = 0;
@@ -105,8 +118,189 @@ class VoiceService {
         );
       } catch (_) {}
       await _discoverNativeVoices();
+      await _tryInitInstalledKokoro();
       _ttsReady = true;
     }
+  }
+
+  Future<Directory> _kokoroRootDir() async {
+    final doc = await getApplicationSupportDirectory();
+    return Directory('${doc.path}/kokoro_neural_v1');
+  }
+
+  Future<bool> _tryInitInstalledKokoro() async {
+    if (_kokoroTts != null) return true;
+    try {
+      final root = await _kokoroRootDir();
+      if (!root.existsSync()) return false;
+
+      String? onnxPath;
+      String? voicesPath;
+      String? tokensPath;
+      String? espeakDir;
+
+      for (final entity in root.listSync(recursive: true)) {
+        final p = entity.path.replaceAll('\\', '/');
+        final name = p.split('/').last;
+        if (entity is File) {
+          if (name.endsWith('.onnx')) onnxPath = entity.path;
+          if (name == 'voices.bin') voicesPath = entity.path;
+          if (name == 'tokens.txt') tokensPath = entity.path;
+        } else if (entity is Directory && name == 'espeak-ng-data') {
+          espeakDir = entity.path;
+        }
+      }
+
+      if (onnxPath == null ||
+          voicesPath == null ||
+          tokensPath == null ||
+          espeakDir == null) {
+        return false;
+      }
+
+      sherpa.initBindings();
+      final cfg = sherpa.OfflineTtsConfig(
+        model: sherpa.OfflineTtsModelConfig(
+          kokoro: sherpa.OfflineTtsKokoroModelConfig(
+            model: onnxPath,
+            voices: voicesPath,
+            tokens: tokensPath,
+            dataDir: espeakDir,
+          ),
+          numThreads: 2,
+          debug: false,
+        ),
+      );
+      _kokoroTts = sherpa.OfflineTts(cfg);
+      _kokoroInstalled = true;
+      return true;
+    } catch (_) {
+      _kokoroTts = null;
+      _kokoroInstalled = false;
+      return false;
+    }
+  }
+
+  /// One-tap download & background decompression of Kokoro-82M 11-Speaker Neural Human Voice Pack (~98MB).
+  /// Downloaded once, permanently stored offline, 100% free & unlimited!
+  Future<void> downloadAndInstallKokoroVoicePack({
+    required void Function(double progress, String statusText) onProgress,
+  }) async {
+    if (_downloadingKokoro) return;
+    _downloadingKokoro = true;
+    try {
+      final root = await _kokoroRootDir();
+      if (!root.existsSync()) root.createSync(recursive: true);
+      final archiveFile = File('${root.path}/kokoro.tar.bz2');
+
+      onProgress(0.02, '正在连接高速语音源（Kokoro 多角色真人语音包）...');
+      final client = http.Client();
+      try {
+        final req = http.Request('GET', Uri.parse(kokoroPackUrl));
+        final resp =
+            await client.send(req).timeout(const Duration(seconds: 30));
+        if (resp.statusCode < 200 || resp.statusCode >= 300) {
+          throw Exception('下载失败 (HTTP ${resp.statusCode})');
+        }
+
+        final total = resp.contentLength ?? 103248205;
+        int received = 0;
+        final sink = archiveFile.openWrite();
+        await for (final chunk in resp.stream) {
+          sink.add(chunk);
+          received += chunk.length;
+          final pct = (received / total).clamp(0.0, 1.0);
+          final mb = (received / (1024 * 1024)).toStringAsFixed(1);
+          final totalMb = (total / (1024 * 1024)).toStringAsFixed(1);
+          onProgress(
+            pct * 0.82,
+            '正在下载真人多角色语音包：$mb / $totalMb MB (${(pct * 100).round()}%)',
+          );
+        }
+        await sink.flush();
+        await sink.close();
+      } finally {
+        client.close();
+      }
+
+      onProgress(0.86, '下载完成，正在后台解压 11 位真人音色引擎...');
+      final targetDirPath = root.path;
+      final archivePath = archiveFile.path;
+
+      await Isolate.run(() {
+        final compressed = File(archivePath).readAsBytesSync();
+        final tarBytes = BZip2Decoder().decodeBytes(compressed);
+        final archive = TarDecoder().decodeBytes(tarBytes);
+        for (final f in archive) {
+          final outPath = '$targetDirPath/${f.name}';
+          if (f.isFile) {
+            final outFile = File(outPath);
+            outFile.parent.createSync(recursive: true);
+            outFile.writeAsBytesSync(f.content as List<int>, flush: true);
+          } else {
+            Directory(outPath).createSync(recursive: true);
+          }
+        }
+      });
+
+      if (archiveFile.existsSync()) {
+        await archiveFile.delete();
+      }
+
+      onProgress(0.96, '正在激活多角色真人神经网络声学引擎...');
+      final ok = await _tryInitInstalledKokoro();
+      if (!ok) {
+        throw Exception('语音包解压后未能完成初始化，请重试');
+      }
+      onProgress(1.0, '✅ 真人多角色语音引擎已就绪！');
+    } finally {
+      _downloadingKokoro = false;
+    }
+  }
+
+  File _writeKokoroWav(
+    String outPath,
+    Float32List samples,
+    int sampleRate,
+  ) {
+    // Normalize peak to loud, crisp -1.0 dBFS so volume is always rich and consistent
+    double maxAbs = 0.0;
+    for (int i = 0; i < samples.length; i++) {
+      final a = samples[i].abs();
+      if (a > maxAbs) maxAbs = a;
+    }
+    final gain = maxAbs > 0.02 ? (0.88 / maxAbs).clamp(0.6, 2.8) : 1.0;
+
+    final dataBytes = samples.length * 2;
+    final bd = ByteData(44 + dataBytes);
+    void writeAscii(int pos, String s) {
+      for (int i = 0; i < s.length; i++) {
+        bd.setUint8(pos + i, s.codeUnitAt(i));
+      }
+    }
+
+    writeAscii(0, 'RIFF');
+    bd.setUint32(4, 36 + dataBytes, Endian.little);
+    writeAscii(8, 'WAVE');
+    writeAscii(12, 'fmt ');
+    bd.setUint32(16, 16, Endian.little);
+    bd.setUint16(20, 1, Endian.little);
+    bd.setUint16(22, 1, Endian.little);
+    bd.setUint32(24, sampleRate, Endian.little);
+    bd.setUint32(28, sampleRate * 2, Endian.little);
+    bd.setUint16(32, 2, Endian.little);
+    bd.setUint16(34, 16, Endian.little);
+    writeAscii(36, 'data');
+    bd.setUint32(40, dataBytes, Endian.little);
+
+    for (int i = 0; i < samples.length; i++) {
+      final v = (samples[i] * gain * 32767.0).round().clamp(-32767, 32767);
+      bd.setInt16(44 + i * 2, v, Endian.little);
+    }
+
+    final f = File(outPath);
+    f.writeAsBytesSync(bd.buffer.asUint8List(), flush: true);
+    return f;
   }
 
   Future<void> _discoverNativeVoices() async {
@@ -162,6 +356,44 @@ class VoiceService {
 
     final activeTutor =
         tutor ?? AiTutorProfile.byId(_latestSettings.activeTutorId);
+
+    // 1. Primary: Kokoro-82M Multi-Speaker Neural Human Voice (distinct male, female & child voices!)
+    if (_kokoroTts != null) {
+      try {
+        final doc = await getApplicationSupportDirectory();
+        final cacheDir = Directory('${doc.path}/kokoro_audio_cache');
+        if (!cacheDir.existsSync()) cacheDir.createSync(recursive: true);
+
+        final cacheKey =
+            '${activeTutor.id}_${activeTutor.kokoroSid}_${slow ? "slow" : "norm"}_${clean.toLowerCase()}';
+        final hash = sha256.convert(utf8.encode(cacheKey)).toString();
+        final wavFile = File('${cacheDir.path}/$hash.wav');
+
+        if (!wavFile.existsSync() || wavFile.lengthSync() < 200) {
+          // Compensate duration when applying natural child formant upward shift
+          final baseSpeed = slow ? 0.80 : 0.98;
+          final genSpeed = (baseSpeed * activeTutor.rateMultiplier) /
+              activeTutor.voiceFormantRatio;
+          final generated = _kokoroTts!.generate(
+            text: clean,
+            sid: activeTutor.kokoroSid,
+            speed: genSpeed.clamp(0.65, 1.25),
+          );
+          if (generated.samples.isNotEmpty) {
+            final effectiveSr =
+                (generated.sampleRate * activeTutor.voiceFormantRatio).round();
+            _writeKokoroWav(wavFile.path, generated.samples, effectiveSr);
+          }
+        }
+
+        if (wavFile.existsSync() && wavFile.lengthSync() >= 200) {
+          await _player.setVolume(1.0);
+          await _player.setPlaybackRate(1.0);
+          await _player.play(DeviceFileSource(wavFile.path));
+          return;
+        }
+      } catch (_) {}
+    }
 
     if (_latestSettings.ttsMode == 'youdao_us' && tutor == null) {
       try {

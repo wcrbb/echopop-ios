@@ -7,6 +7,8 @@ class AiTutorProfile {
   final String badgeZh;
   final String assetPath;
   final String gender; // 'female' | 'male' | 'child_female' | 'child_male'
+  final int kokoroSid; // Speaker ID in Kokoro-82M 11-speaker pack (0..10)
+  final double voiceFormantRatio; // 1.0 = adult studio, ~1.12 = natural youthful child voice
   final double pitch;
   final double rateMultiplier;
   final String greetingEn;
@@ -19,6 +21,8 @@ class AiTutorProfile {
     required this.badgeZh,
     required this.assetPath,
     required this.gender,
+    required this.kokoroSid,
+    this.voiceFormantRatio = 1.0,
     required this.pitch,
     required this.rateMultiplier,
     required this.greetingEn,
@@ -35,6 +39,7 @@ class AiTutorProfile {
       badgeZh: '零基础耐心慢速',
       assetPath: 'assets/images/tutors/tutor_emma.jpg',
       gender: 'female',
+      kokoroSid: 1, // af_bella (sweet warm American female)
       pitch: 1.05,
       rateMultiplier: 0.94,
       greetingEn: "Hi there! Let's take it step by step today.",
@@ -47,6 +52,7 @@ class AiTutorProfile {
       badgeZh: '地道日常口语',
       assetPath: 'assets/images/tutors/tutor_jake.jpg',
       gender: 'male',
+      kokoroSid: 5, // am_adam (sunny natural American male)
       pitch: 0.86,
       rateMultiplier: 1.0,
       greetingEn: "Hey friend! Ready for some real everyday English?",
@@ -59,6 +65,7 @@ class AiTutorProfile {
       badgeZh: '商务沟通清晰干练',
       assetPath: 'assets/images/tutors/tutor_sophia.jpg',
       gender: 'female',
+      kokoroSid: 3, // af_sarah (confident articulate female mentor)
       pitch: 0.97,
       rateMultiplier: 0.98,
       greetingEn: "Welcome! Let's make your English clear and confident.",
@@ -71,6 +78,7 @@ class AiTutorProfile {
       badgeZh: '生活出行字正腔圆',
       assetPath: 'assets/images/tutors/tutor_oliver.jpg',
       gender: 'male',
+      kokoroSid: 6, // am_michael (rich calm gentleman male)
       pitch: 0.80,
       rateMultiplier: 0.95,
       greetingEn: "Good to see you! Shall we begin today's practice?",
@@ -83,6 +91,8 @@ class AiTutorProfile {
       badgeZh: '童趣简单零压力',
       assetPath: 'assets/images/tutors/tutor_lily.jpg',
       gender: 'child_female',
+      kokoroSid: 4, // af_sky + child formant shift
+      voiceFormantRatio: 1.13,
       pitch: 1.28,
       rateMultiplier: 0.95,
       greetingEn: "Yay! Let's play and speak English together!",
@@ -95,6 +105,8 @@ class AiTutorProfile {
       badgeZh: '活力短句快互动',
       assetPath: 'assets/images/tutors/tutor_leo.jpg',
       gender: 'child_male',
+      kokoroSid: 10, // bm_lewis + youthful boy formant shift
+      voiceFormantRatio: 1.12,
       pitch: 1.18,
       rateMultiplier: 0.97,
       greetingEn: "Awesome! Let's see how many times you speak today!",

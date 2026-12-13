@@ -33,7 +33,7 @@ class AppSettings {
     this.sttModel = 'FunAudioLLM/SenseVoiceSmall',
     this.level = 'A0',
     this.themeId = 'duo',
-    this.activeBookId = 'social_core',
+    this.activeBookId = 'roadmap_180',
     this.activeTutorId = 'emma',
     this.difficultyMode = 'easy',
     this.speakingTolerance = 'duolingo',
@@ -154,7 +154,9 @@ class AppSettings {
       sttModel: json['sttModel'] as String? ?? 'FunAudioLLM/SenseVoiceSmall',
       level: json['level'] as String? ?? 'A0',
       themeId: json['themeId'] as String? ?? 'duo',
-      activeBookId: json['activeBookId'] as String? ?? 'social_core',
+      activeBookId: (json['activeBookId'] as String?) == 'social_core'
+          ? 'roadmap_180'
+          : (json['activeBookId'] as String? ?? 'roadmap_180'),
       activeTutorId: json['activeTutorId'] as String? ?? 'emma',
       difficultyMode: json['difficultyMode'] as String? ?? 'easy',
       speakingTolerance: json['speakingTolerance'] as String? ?? 'duolingo',

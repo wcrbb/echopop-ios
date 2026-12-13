@@ -11,8 +11,8 @@ import '../services/feedback_service.dart';
 import '../services/storage_service.dart';
 import '../services/voice_service.dart';
 
-/// FreeTalk 同款沉浸式真人外教「学 → 练 → 用」实战页 + 自由 AI 畅聊双模式：
-/// - 6 位高清真人写实外教随时一键切换（人声男女/少年音色自动贴脸）
+/// 沉浸式真人外教「学 → 练 → 用」情景实战页 + 自由 AI 畅聊双模式：
+/// - 6 位高清真人写实外教随时一键切换（Kokoro 真人声学引擎男女/英美/少年音色独立匹配）
 /// - 顶部 [学] [练] [用] 进度胶囊灯 + 右上角「开口 X次」激励角标
 /// - 补全句子支持「👆 点选词块 ⇄ ⌨️ 键盘手打拼写」双模式切换
 /// - 每节实战完成必出「📊 实战评价报告 + 🎯 围绕薄弱点强化加练」
@@ -94,6 +94,10 @@ class _FreeTalkTabState extends State<FreeTalkTab> {
     ChatHint(en: "Could we practice ordering coffee?", zh: '咱们能练习点咖啡吗？'),
   ];
   bool _sendingFree = false;
+
+  // Kokoro Neural Multi-Speaker Voice Pack state
+  double _kokoroProgress = 0.0;
+  String? _kokoroStatus;
 
   CourseLesson get _lesson =>
       widget.activeLesson ?? widget.activeBook.allLessons.first;
@@ -204,6 +208,40 @@ class _FreeTalkTabState extends State<FreeTalkTab> {
 
   // ---- Tutor Switcher Modal (6 Photorealistic Tutors!) ----
 
+  Future<void> _handleDownloadKokoro() async {
+    if (widget.voice.isDownloadingKokoro || widget.voice.isKokoroReady) return;
+    FeedbackService.instance.select();
+    setState(() {
+      _kokoroProgress = 0.02;
+      _kokoroStatus = '正在准备下载多角色真人语音包...';
+    });
+    try {
+      await widget.voice.downloadAndInstallKokoroVoicePack(
+        onProgress: (p, msg) {
+          if (!mounted) return;
+          setState(() {
+            _kokoroProgress = p;
+            _kokoroStatus = msg;
+          });
+        },
+      );
+      if (!mounted) return;
+      FeedbackService.instance.complete();
+      setState(() => _kokoroStatus = null);
+      widget.voice.speak(_tutor.greetingEn, tutor: _tutor);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '🎉 多角色真人语音已激活！外教 ${_tutor.name} 现已拥有专属真人嗓音！',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _kokoroStatus = '⚠️ 下载失败：$e（点右侧重试）');
+    }
+  }
+
   void _showTutorPicker() {
     FeedbackService.instance.select();
     showModalBottomSheet(
@@ -220,6 +258,19 @@ class _FreeTalkTabState extends State<FreeTalkTab> {
                 const Text(
                   '🧑‍🏫 切换 AI 外教语伴（音色随人物自动匹配）',
                   style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  widget.voice.isKokoroReady
+                      ? '✅ Kokoro 多角色真人声学引擎已激活（男女/英美/少年真嗓音独立匹配）'
+                      : '💡 建议先点顶部横幅一键免费激活真人语音包，彻底告别平板默认机械女声',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: widget.voice.isKokoroReady
+                        ? const Color(0xFF1E9E54)
+                        : Colors.orange.shade800,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
                 const SizedBox(height: 12),
                 SizedBox(
@@ -699,7 +750,7 @@ class _FreeTalkTabState extends State<FreeTalkTab> {
                 ),
               ),
               const Spacer(),
-              // 开口 X次 badge (FreeTalk top-right dopamine counter!)
+              // 开口 X次 badge
               Container(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -718,6 +769,89 @@ class _FreeTalkTabState extends State<FreeTalkTab> {
               ),
             ],
           ),
+          if (!widget.voice.isKokoroReady) ...[
+            const SizedBox(height: 6),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.26),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: const Color(0xFF7CE89E).withValues(alpha: 0.65),
+                ),
+              ),
+              child: widget.voice.isDownloadingKokoro
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _kokoroStatus ?? '正在下载多角色真人语音包...',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 5),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(6),
+                          child: LinearProgressIndicator(
+                            value: _kokoroProgress.clamp(0.02, 1.0),
+                            minHeight: 5,
+                            backgroundColor: Colors.white24,
+                            valueColor: const AlwaysStoppedAnimation<Color>(
+                              Color(0xFF39D98A),
+                            ),
+                          ),
+                        ),
+                      ],
+                    )
+                  : Row(
+                      children: [
+                        const Icon(
+                          Icons.record_voice_over_rounded,
+                          color: Color(0xFF7CE89E),
+                          size: 17,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            _kokoroStatus ??
+                                '解锁男女/少年 6 位真人嗓音（免费离线 ~98MB，告别机械音）',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        InkWell(
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: _handleDownloadKokoro,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF39D98A),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: const Text(
+                              '一键激活',
+                              style: TextStyle(
+                                color: Colors.black87,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+            ),
+          ],
         ],
       ),
     );

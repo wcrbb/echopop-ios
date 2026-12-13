@@ -36,13 +36,13 @@ class _SpeakEasyAppState extends State<SpeakEasyApp> {
   final DictionaryService _dictionary = DictionaryService();
 
   bool _loading = true;
-  int _tabIndex = 0; // 0: 学习, 1: 实战, 2: 选课, 3: 强化
+  int _tabIndex = 0; // Clean 3 Tabs ONLY: 0: 学习, 1: 实战, 2: 强化
   List<Lesson> _legacyLessons = [];
   List<CourseBook> _books = [];
   List<PhraseCard> _phraseCards = [];
   List<MistakeItem> _mistakes = [];
   AppSettings _settings = const AppSettings();
-  CourseLesson? _activeFreeTalkLesson;
+  CourseLesson? _activePracticeLesson;
 
   @override
   void initState() {
@@ -57,6 +57,58 @@ class _SpeakEasyAppState extends State<SpeakEasyApp> {
     );
   }
 
+  List<CourseBook> _assembleAllBooks(List<Lesson> legacyLessons) {
+    final customRaw = _storage.getCustomCourseBooks();
+    final customWithAppended = customRaw.map((b) {
+      final extra = _storage.getAppendedUnitsForBook(b.id);
+      if (extra.isEmpty) return b;
+      return CourseBook(
+        id: b.id,
+        title: b.title,
+        subtitle: b.subtitle,
+        category: b.category,
+        industryGroup: b.industryGroup,
+        levelTag: b.levelTag,
+        coverEmoji: b.coverEmoji,
+        primaryColorValue: b.primaryColorValue,
+        secondaryColorValue: b.secondaryColorValue,
+        isCustom: b.isCustom,
+        units: [...b.units, ...extra],
+      );
+    }).toList();
+
+    final systemIds = [
+      'roadmap_180',
+      'cefr_a0_starter',
+      'cefr_a2_connector',
+      'overseas_living',
+      'daily_shopping_dining',
+      'small_talk_social',
+      'global_travel_pass',
+      'workplace_office',
+      'job_interview_pro',
+      'sentence_blocks_50',
+      'american_linking',
+    ];
+    final appendedMap = {
+      for (final id in systemIds) id: _storage.getAppendedUnitsForBook(id),
+    };
+    final systemBooks = CourseCatalog.buildSystemBooks(
+      legacyLessons: legacyLessons,
+      curatedStages180: _storage.curatedStages180,
+      appendedUnitsByBook: appendedMap,
+    );
+    return [...customWithAppended, ...systemBooks];
+  }
+
+  CourseLesson? _findActiveLessonInBook(CourseBook book) {
+    final done = _storage.getCompletedNodes();
+    for (final l in book.allLessons) {
+      if (!done.contains('${l.id}_words')) return l;
+    }
+    return book.allLessons.firstOrNull;
+  }
+
   Future<void> _bootstrap() async {
     await _storage.init();
     final settings = _storage.getSettings();
@@ -65,12 +117,7 @@ class _SpeakEasyAppState extends State<SpeakEasyApp> {
     await _voice.init();
     await _dictionary.init();
     final legacyLessons = await _storage.loadCurriculum();
-    final systemBooks = CourseCatalog.buildSystemBooks(
-      legacyLessons: legacyLessons,
-      curatedStages180: _storage.curatedStages180,
-    );
-    final customBooks = _storage.getCustomCourseBooks();
-    final allBooks = [...customBooks, ...systemBooks];
+    final allBooks = _assembleAllBooks(legacyLessons);
     final activeBook = allBooks.firstWhere(
       (b) => b.id == settings.activeBookId,
       orElse: () => allBooks.first,
@@ -82,7 +129,7 @@ class _SpeakEasyAppState extends State<SpeakEasyApp> {
       _phraseCards = _storage.getPhraseCards();
       _mistakes = _storage.getMistakes();
       _settings = settings;
-      _activeFreeTalkLesson = activeBook.allLessons.firstOrNull;
+      _activePracticeLesson = _findActiveLessonInBook(activeBook);
       _loading = false;
     });
     _syncReminders();
@@ -99,12 +146,7 @@ class _SpeakEasyAppState extends State<SpeakEasyApp> {
   Future<void> _reloadAll() async {
     final legacyLessons = await _storage.loadCurriculum();
     final settings = _storage.getSettings();
-    final systemBooks = CourseCatalog.buildSystemBooks(
-      legacyLessons: legacyLessons,
-      curatedStages180: _storage.curatedStages180,
-    );
-    final customBooks = _storage.getCustomCourseBooks();
-    final allBooks = [...customBooks, ...systemBooks];
+    final allBooks = _assembleAllBooks(legacyLessons);
     final activeBook = allBooks.firstWhere(
       (b) => b.id == settings.activeBookId,
       orElse: () => allBooks.first,
@@ -116,7 +158,7 @@ class _SpeakEasyAppState extends State<SpeakEasyApp> {
       _phraseCards = _storage.getPhraseCards();
       _mistakes = _storage.getMistakes();
       _settings = settings;
-      _activeFreeTalkLesson = activeBook.allLessons.firstOrNull;
+      _activePracticeLesson = _findActiveLessonInBook(activeBook);
     });
     _voice.updateSettings(_settings);
     FeedbackService.instance.updateSettings(_settings);
@@ -131,27 +173,44 @@ class _SpeakEasyAppState extends State<SpeakEasyApp> {
     _syncReminders();
   }
 
-  Future<void> _switchActiveBook(CourseBook book) async {
-    await _storage.recordRecentBook(book.id);
-    final updated = _settings.copyWith(activeBookId: book.id);
-    await _storage.saveSettings(updated);
-    setState(() {
-      _settings = updated;
-      _activeFreeTalkLesson = book.allLessons.firstOrNull;
-      _tabIndex = 0; // Jump right to the new main learning path!
-    });
-  }
-
-  Future<void> _addCustomBookAndSelect(CourseBook newBook) async {
-    await _storage.addCustomCourseBook(newBook);
-    await _storage.recordRecentBook(newBook.id);
-    final updated = _settings.copyWith(activeBookId: newBook.id);
-    await _storage.saveSettings(updated);
-    setState(() {
-      _books = [newBook, ..._books.where((b) => b.id != newBook.id)];
-      _settings = updated;
-      _activeFreeTalkLesson = newBook.allLessons.firstOrNull;
-    });
+  void _openCourseSwitcherModal(BuildContext ctx) {
+    Navigator.of(ctx).push(
+      MaterialPageRoute(
+        builder: (mCtx) => Scaffold(
+          appBar: AppBar(title: const Text('切换系统课程与职业方向')),
+          body: CourseLibraryTab(
+            books: _books,
+            activeBookId: _activeBook.id,
+            settings: _settings,
+            storage: _storage,
+            onSelectBook: (book) async {
+              await _storage.recordRecentBook(book.id);
+              final updated = _settings.copyWith(activeBookId: book.id);
+              await _storage.saveSettings(updated);
+              setState(() {
+                _settings = updated;
+                _activePracticeLesson = _findActiveLessonInBook(book);
+              });
+              if (mCtx.mounted) Navigator.of(mCtx).pop();
+            },
+            onCustomBookCreated: (newBook) async {
+              await _storage.addCustomCourseBook(newBook);
+              await _storage.recordRecentBook(newBook.id);
+              final updated = _settings.copyWith(activeBookId: newBook.id);
+              await _storage.saveSettings(updated);
+              setState(() {
+                _books = [
+                  newBook,
+                  ..._books.where((b) => b.id != newBook.id),
+                ];
+                _settings = updated;
+                _activePracticeLesson = newBook.allLessons.firstOrNull;
+              });
+            },
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _cycleTheme(BuildContext ctx) async {
@@ -336,7 +395,7 @@ class _SpeakEasyAppState extends State<SpeakEasyApp> {
     final themeData = AppThemes.byId(_settings.themeId).toThemeData();
 
     return MaterialApp(
-      title: '开口说 EchoPop',
+      title: '开口说',
       debugShowCheckedModeBanner: false,
       theme: themeData,
       home: _loading
@@ -406,7 +465,7 @@ class _SpeakEasyAppState extends State<SpeakEasyApp> {
                         icon: const Icon(Icons.palette_outlined),
                       ),
                       IconButton(
-                        tooltip: 'Wi-Fi双端同步、收音自检与设置',
+                        tooltip: '真人语音包、Wi-Fi双端同步与设置',
                         onPressed: () async {
                           await Navigator.of(ctx).push(
                             MaterialPageRoute(
@@ -426,6 +485,7 @@ class _SpeakEasyAppState extends State<SpeakEasyApp> {
                               ),
                             ),
                           );
+                          if (mounted) setState(() {});
                         },
                         icon: const Icon(Icons.tune_rounded),
                       ),
@@ -436,23 +496,28 @@ class _SpeakEasyAppState extends State<SpeakEasyApp> {
                     children: [
                       LearnTab(
                         activeBook: _activeBook,
+                        legacyLessons: _legacyLessons,
                         settings: _settings,
                         storage: _storage,
                         voice: _voice,
                         dictionary: _dictionary,
                         onDataChanged: _refreshLocalData,
-                        onOpenCourseLibrary: () =>
-                            setState(() => _tabIndex = 2),
-                        onStartFreeTalkLesson: (lesson) {
-                          setState(() {
-                            _activeFreeTalkLesson = lesson;
-                            _tabIndex = 1;
-                          });
+                        onOpenCourseSwitcher: () =>
+                            _openCourseSwitcherModal(ctx),
+                        onLessonStudied: (studied) {
+                          setState(() => _activePracticeLesson = studied);
+                        },
+                        onNextUnitGenerated: (newUnit) async {
+                          await _storage.appendUnitToBook(
+                            _activeBook.id,
+                            newUnit,
+                          );
+                          await _reloadAll();
                         },
                       ),
                       FreeTalkTab(
                         activeBook: _activeBook,
-                        activeLesson: _activeFreeTalkLesson,
+                        activeLesson: _activePracticeLesson,
                         settings: _settings,
                         storage: _storage,
                         voice: _voice,
@@ -464,17 +529,9 @@ class _SpeakEasyAppState extends State<SpeakEasyApp> {
                           setState(() => _settings = updated);
                         },
                         onSelectLesson: (lesson) {
-                          setState(() => _activeFreeTalkLesson = lesson);
+                          setState(() => _activePracticeLesson = lesson);
                         },
                         onDataChanged: _refreshLocalData,
-                      ),
-                      CourseLibraryTab(
-                        books: _books,
-                        activeBookId: _activeBook.id,
-                        settings: _settings,
-                        storage: _storage,
-                        onSelectBook: _switchActiveBook,
-                        onCustomBookCreated: _addCustomBookAndSelect,
                       ),
                       ReinforceTab(
                         activeBook: _activeBook,
@@ -491,11 +548,11 @@ class _SpeakEasyAppState extends State<SpeakEasyApp> {
                   ),
                   bottomNavigationBar: SafeArea(
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
+                      padding: const EdgeInsets.fromLTRB(18, 4, 18, 8),
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(28),
                         child: NavigationBar(
-                          height: 64,
+                          height: 62,
                           selectedIndex: _tabIndex,
                           onDestinationSelected: (i) {
                             FeedbackService.instance.select();
@@ -511,11 +568,6 @@ class _SpeakEasyAppState extends State<SpeakEasyApp> {
                               icon: Icon(Icons.record_voice_over_outlined),
                               selectedIcon: Icon(Icons.record_voice_over_rounded),
                               label: '实战',
-                            ),
-                            const NavigationDestination(
-                              icon: Icon(Icons.auto_stories_outlined),
-                              selectedIcon: Icon(Icons.auto_stories_rounded),
-                              label: '选课',
                             ),
                             NavigationDestination(
                               icon: Badge(

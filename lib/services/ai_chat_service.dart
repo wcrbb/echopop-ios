@@ -349,7 +349,7 @@ Include 2 progressive units, each with 2 rich lessons (4 lessons total). Every l
         {
           'role': 'system',
           'content':
-              'You are a top Liulishuo & FreeTalk English textbook author. Output strictly valid JSON only.'
+              'You are an expert snowball-curriculum English textbook author. Output strictly valid JSON only.'
         },
         {'role': 'user', 'content': prompt},
       ],
@@ -439,6 +439,96 @@ Ensure every new word in the dialogue is included in "words"!
       (map['dialogue'] as Map<String, dynamic>? ?? {}),
     );
     return (words: words, dialogue: dialogue);
+  }
+
+  /// V4.1: Generates the NEXT progressive Unit (3 new snowball lessons) for ANY system or custom textbook
+  /// so no course ever dead-ends after finishing its initial units!
+  Future<CourseUnit> generateNextUnitForBook({
+    required AppSettings settings,
+    required CourseBook book,
+    required Set<String> learnedWords,
+  }) async {
+    if (!settings.hasApiKey) {
+      throw Exception('请先在右上角设置中填入 DeepSeek API Key，即可无限往后续写新单元！');
+    }
+
+    final nextUnitIdx = book.units.length + 1;
+    final nextLessonBase = book.allLessons.length + 1;
+    final taughtTitles =
+        book.allLessons.take(12).map((l) => l.title).join(', ');
+    final knownPool = learnedWords.take(70).join(', ');
+
+    final prompt = '''
+Continue writing Unit #$nextUnitIdx (3 progressive new lessons: Lesson $nextLessonBase to Lesson ${nextLessonBase + 2}) for the spoken English course "${book.title}" (${book.subtitle}, Level: ${settings.level}).
+Already covered lessons (DO NOT repeat these topics, advance naturally to the next deeper practical situations): $taughtTitles
+Learner's already learned words (can reuse naturally in dialogues): $knownPool
+
+SNOWBALL ZERO-UNKNOWN-WORD RULE:
+In each lesson, introduce 5-6 brand-new practical words first, build 2 core sentence patterns from them, and write 2 natural two-person dialogues (4 lines each) combining those new words with previously learned words!
+
+Output ONLY valid JSON:
+{
+  "title": "Unit $nextUnitIdx 进阶实战标题",
+  "lessons": [
+    {
+      "title": "Lesson $nextLessonBase 简短中文标题",
+      "subtitleEn": "English Subtitle",
+      "goalZh": "本课具体开口目标",
+      "words": [
+        {"word": "...", "phonetic": "/.../", "zh": "...", "distractors": ["...", "...", "..."]}
+      ],
+      "patterns": [
+        {"patternEn": "...", "patternZh": "...", "exampleEn": "...", "exampleZh": "...", "tip": "..."}
+      ],
+      "dialogues": [
+        {
+          "title": "对话 1 · 核心场景互动",
+          "subtitleEn": "Dialogue 1",
+          "lines": [
+            {"speaker": "A", "speakerName": "Alex", "en": "...", "zh": "..."},
+            {"speaker": "B", "speakerName": "You", "en": "...", "zh": "..."}
+          ]
+        },
+        {
+          "title": "对话 2 · 进阶灵活应对",
+          "subtitleEn": "Dialogue 2",
+          "lines": [
+            {"speaker": "A", "speakerName": "Emma", "en": "...", "zh": "..."},
+            {"speaker": "B", "speakerName": "You", "en": "...", "zh": "..."}
+          ]
+        }
+      ]
+    }
+  ]
+}
+Include 3 complete lessons in "lessons".
+''';
+
+    final content = await _callLlm(
+      settings: settings,
+      messages: [
+        {
+          'role': 'system',
+          'content':
+              'You are an expert English curriculum designer. Output strictly valid JSON only.'
+        },
+        {'role': 'user', 'content': prompt},
+      ],
+      timeoutSeconds: 75,
+    );
+
+    final map = _extractJsonObject(content);
+    const colors = [0xFF2CB67D, 0xFF38A3FF, 0xFFF77F00, 0xFF8B5CF6, 0xFF0F766E];
+    map['unitIndex'] = nextUnitIdx;
+    map['bannerColorValue'] = colors[(nextUnitIdx - 1) % colors.length];
+    final stamp = DateTime.now().millisecondsSinceEpoch;
+    final rawLessons = (map['lessons'] as List<dynamic>? ?? []);
+    for (int i = 0; i < rawLessons.length; i++) {
+      final lMap = rawLessons[i] as Map<String, dynamic>;
+      lMap['id'] = '${book.id}_u${nextUnitIdx}_l${i + 1}_$stamp';
+      lMap['lessonIndex'] = nextLessonBase + i;
+    }
+    return CourseUnit.fromJson(map);
   }
 
   String _buildSystemPrompt({
