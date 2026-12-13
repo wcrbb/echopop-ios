@@ -5,6 +5,7 @@ import '../models/course_models.dart';
 import '../services/backup_service.dart';
 import '../services/feedback_service.dart';
 import '../services/lan_sync_service.dart';
+import '../services/reminder_service.dart';
 import '../services/storage_service.dart';
 import '../services/voice_service.dart';
 import '../theme/app_themes.dart';
@@ -498,9 +499,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   title: const Text('今天打卡后自动免打扰'),
-                  subtitle: const Text('只要今天完成任意 1 节学习，自动取消当天剩余提醒'),
+                  subtitle: const Text('只要今天完成任意 1 课学习，自动取消当天剩余提醒'),
                   value: _reminderSmartStop,
                   onChanged: (v) => setState(() => _reminderSmartStop = v),
+                ),
+                const SizedBox(height: 6),
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    FeedbackService.instance.select();
+                    final msg = await ReminderService()
+                        .scheduleTestReminderIn5Seconds();
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(msg),
+                        duration: const Duration(seconds: 5),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.notifications_active_rounded, size: 18),
+                  label: const Text('🔔 发送测试提醒（5 秒后弹窗验证）'),
                 ),
               ],
 

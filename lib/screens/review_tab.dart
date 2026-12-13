@@ -504,6 +504,7 @@ class _ReviewTabState extends State<ReviewTab> {
                   for (final m in items)
                     ListTile(
                       dense: true,
+                      onTap: () => widget.voice.speak(m.targetEn),
                       contentPadding: const EdgeInsets.symmetric(horizontal: 6),
                       title: Row(
                         children: [
@@ -615,6 +616,7 @@ class _ReviewTabState extends State<ReviewTab> {
               side: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.6)),
             ),
             child: ListTile(
+              onTap: () => widget.voice.speak(card.enText),
               title: Text(card.enText, style: const TextStyle(fontWeight: FontWeight.w600)),
               subtitle: Text(
                 '${card.zhText} · ${card.isDue ? "待复习" : "${card.intervalDays}天后复习"}',

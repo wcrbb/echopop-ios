@@ -12,11 +12,11 @@ import '../services/voice_service.dart';
 import 'liulishuo_player_screen.dart';
 import 'stage_player_screen.dart';
 
-/// 纯粹清爽版主线学习地图（V4.1）：
-/// 1. 左上角唯一换课入口（点击当前书名下拉切换教材或 15 大行业 125+ 岗位）
-/// 2. 每一课外面地图【只保留纯粹的「基本词汇」与「对话」节点】（诊断评价报告只在小节做题最后一页内部展示；实战独立在底部第 2 栏！）
-/// 3. 默认《180天零基础到流利主线》完整保留每 3 天小复习 / 每 10 天大复习 / 每 30 天月度交叉总复习驿站！
-/// 4. 任何教材底部均支持「✨ 继续生成下一单元（按滚雪球难度续写新课）」，永远不会学几课就断头！
+/// V4.2 极简清爽整行可点主线学习页：
+/// 1. 每一天/每一课收拢为 1 张铺满全宽的整行关卡卡（绝不把单词和对话标题摊在表面提前剧透！）
+/// 2. 整行任何位置（包括右侧空白区域）点一下立刻进入多邻国式一页一题盲盒闯关
+/// 3. 保留「＋ AI 追加本课巩固」按钮（在当前/已学关卡及课后总报告中随时可用）
+/// 4. 完整保留 180 天主线的 3/10/30 天螺旋交叉复习驿站 + 底部无限续写下一单元
 class LearnTab extends StatefulWidget {
   final CourseBook activeBook;
   final List<Lesson> legacyLessons;
@@ -79,6 +79,13 @@ class _LearnTabState extends State<LearnTab> {
     return widget.activeBook.allLessons.firstOrNull;
   }
 
+  CourseLesson? _findLessonAfter(CourseLesson current) {
+    final all = widget.activeBook.allLessons;
+    final idx = all.indexWhere((l) => l.id == current.id);
+    if (idx != -1 && idx + 1 < all.length) return all[idx + 1];
+    return null;
+  }
+
   CourseUnit _unitForLesson(CourseLesson lesson) {
     for (final u in widget.activeBook.units) {
       if (u.lessons.any((l) => l.id == lesson.id)) return u;
@@ -86,24 +93,23 @@ class _LearnTabState extends State<LearnTab> {
     return widget.activeBook.units.first;
   }
 
-  Future<void> _openNode({
-    required CourseLesson lesson,
-    required LiulishuoNodeKind kind,
-    required String nodeId,
-    DialogueScript? dialogue,
-  }) async {
+  Future<void> _openFullLesson(CourseLesson lesson) async {
     FeedbackService.instance.select();
     widget.onLessonStudied(lesson);
     final extraWords = widget.storage.getExtraWordsForLesson(lesson.id);
+    final extraDlgs = widget.storage.getExtraDialoguesForLesson(lesson.id);
+    final nextLesson = _findLessonAfter(lesson);
+
     await Navigator.of(context).push(
       MaterialPageRoute(
         fullscreenDialog: true,
         builder: (_) => LiulishuoPlayerScreen(
           lesson: lesson,
-          kind: kind,
-          dialogue: dialogue,
+          nextLesson: nextLesson,
+          kind: LiulishuoNodeKind.fullLesson,
           extraWords: extraWords,
-          nodeId: nodeId,
+          extraDialogues: extraDlgs,
+          nodeId: '${lesson.id}_words',
           settings: widget.settings,
           storage: widget.storage,
           voice: widget.voice,
@@ -111,6 +117,9 @@ class _LearnTabState extends State<LearnTab> {
           onCompleted: () {
             widget.onLessonStudied(lesson);
             widget.onDataChanged();
+          },
+          onStartNextLesson: (next) {
+            _openFullLesson(next);
           },
         ),
       ),
@@ -138,13 +147,32 @@ class _LearnTabState extends State<LearnTab> {
       widget.onDataChanged();
       if (!mounted) return;
       setState(() => _appendingLessonId = null);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            '✨ 已为「${lesson.title}」追加 ${generated.words.length} 个新词与「${generated.dialogue.title}」！',
+
+      // Directly launch the newly appended blind-box consolidation round!
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          fullscreenDialog: true,
+          builder: (_) => LiulishuoPlayerScreen(
+            lesson: lesson,
+            nextLesson: _findLessonAfter(lesson),
+            kind: LiulishuoNodeKind.fullLesson,
+            extraWords: generated.words,
+            extraDialogues: [generated.dialogue],
+            extraOnlyRound: true,
+            nodeId: '${lesson.id}_words',
+            settings: widget.settings,
+            storage: widget.storage,
+            voice: widget.voice,
+            dictionary: widget.dictionary,
+            onCompleted: () {
+              widget.onLessonStudied(lesson);
+              widget.onDataChanged();
+            },
+            onStartNextLesson: (next) => _openFullLesson(next),
           ),
         ),
       );
+      if (mounted) setState(() {});
     } catch (e) {
       if (!mounted) return;
       setState(() => _appendingLessonId = null);
@@ -167,7 +195,9 @@ class _LearnTabState extends State<LearnTab> {
       setState(() => _generatingNextUnit = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('🎉 已按滚雪球难度为你续写「${newUnit.title}」（新增 ${newUnit.lessons.length} 课）！'),
+          content: Text(
+            '🎉 已按滚雪球难度为你续写「${newUnit.title}」（新增 ${newUnit.lessons.length} 课）！',
+          ),
         ),
       );
     } catch (e) {
@@ -281,7 +311,7 @@ class _LearnTabState extends State<LearnTab> {
           children: [
             Column(
               children: [
-                // Top-left SINGLE unified course switcher pill (zero duplicate bottom tab or extra button!)
+                // Top-left SINGLE unified course switcher pill
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
                   child: Row(
@@ -338,95 +368,96 @@ class _LearnTabState extends State<LearnTab> {
                 if (currentUnit != null && currentLesson != null)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 13,
-                            ),
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                colors: [
-                                  Color(currentUnit.bannerColorValue),
-                                  Color(currentUnit.bannerColorValue)
-                                      .withValues(alpha: 0.78),
-                                ],
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(18),
+                      onTap: () => _openFullLesson(currentLesson),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 13,
                               ),
-                              borderRadius: BorderRadius.circular(18),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  currentUnit.title,
-                                  style: TextStyle(
-                                    color: Colors.white.withValues(alpha: 0.92),
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                  ),
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  colors: [
+                                    Color(currentUnit.bannerColorValue),
+                                    Color(currentUnit.bannerColorValue)
+                                        .withValues(alpha: 0.78),
+                                  ],
                                 ),
-                                const SizedBox(height: 3),
-                                Text(
-                                  currentLesson.title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        SizedBox(
-                          height: 58,
-                          child: FilledButton(
-                            style: FilledButton.styleFrom(
-                              backgroundColor: const Color(0xFF28C76F),
-                              foregroundColor: Colors.white,
-                              shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(18),
                               ),
-                            ),
-                            onPressed: () => _openNode(
-                              lesson: currentLesson,
-                              kind: LiulishuoNodeKind.words,
-                              nodeId: '${currentLesson.id}_words',
-                            ),
-                            child: const Row(
-                              children: [
-                                Text(
-                                  '去学习',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 15,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    currentUnit.title,
+                                    style: TextStyle(
+                                      color:
+                                          Colors.white.withValues(alpha: 0.92),
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                    ),
                                   ),
-                                ),
-                                SizedBox(width: 2),
-                                Icon(Icons.play_arrow_rounded, size: 20),
-                              ],
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    currentLesson.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
-                        ),
-                      ],
+                          const SizedBox(width: 10),
+                          SizedBox(
+                            height: 58,
+                            child: FilledButton(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: const Color(0xFF28C76F),
+                                foregroundColor: Colors.white,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(18),
+                                ),
+                              ),
+                              onPressed: () => _openFullLesson(currentLesson),
+                              child: const Row(
+                                children: [
+                                  Text(
+                                    '去学习',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 15,
+                                    ),
+                                  ),
+                                  SizedBox(width: 2),
+                                  Icon(Icons.play_arrow_rounded, size: 20),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
 
-                // Pure Vocabulary + Dialogue Winding Map (+ 3/10/30-Day Spiral Reviews + Next Unit Generator!)
+                // Ultra-Clean 1-Card-Per-Day Full-Width List (Zero Spoiler, Tap Anywhere!)
                 Expanded(
                   child: ListView.builder(
                     controller: _scrollCtrl,
-                    padding: const EdgeInsets.fromLTRB(20, 6, 36, 36),
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 40),
                     itemCount: widget.activeBook.units.length + 1,
                     itemBuilder: (context, uIdx) {
                       if (uIdx == widget.activeBook.units.length) {
                         return Padding(
-                          padding: const EdgeInsets.only(top: 18, bottom: 20),
+                          padding: const EdgeInsets.only(top: 16, bottom: 20),
                           child: FilledButton.tonalIcon(
                             style: FilledButton.styleFrom(
                               padding: const EdgeInsets.symmetric(vertical: 15),
@@ -441,13 +472,14 @@ class _LearnTabState extends State<LearnTab> {
                                     width: 18,
                                     height: 18,
                                     child: CircularProgressIndicator(
-                                        strokeWidth: 2),
+                                      strokeWidth: 2,
+                                    ),
                                   )
                                 : const Icon(Icons.auto_awesome_rounded),
                             label: Text(
                               _generatingNextUnit
                                   ? '正在按滚雪球难度续写下一单元...'
-                                  : '✨ 继续开启第 ${widget.activeBook.units.length + 1} 单元（按滚雪球续写 3 节新课）',
+                                  : '✨ 继续开启第 ${widget.activeBook.units.length + 1} 单元（滚雪球续写 3 节新课）',
                               style:
                                   const TextStyle(fontWeight: FontWeight.bold),
                             ),
@@ -457,6 +489,7 @@ class _LearnTabState extends State<LearnTab> {
 
                       final unit = widget.activeBook.units[uIdx];
                       return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           if (uIdx > 0)
                             Padding(
@@ -483,11 +516,11 @@ class _LearnTabState extends State<LearnTab> {
                               ),
                             ),
                           for (final lesson in unit.lessons) ...[
-                            _buildLessonPathSection(
-                              cs,
-                              lesson,
-                              completed,
-                              isCurrentLesson: currentLesson?.id == lesson.id,
+                            _buildCleanFullWidthLessonCard(
+                              cs: cs,
+                              lesson: lesson,
+                              done: _isLessonAllDone(lesson, completed),
+                              isCurrent: currentLesson?.id == lesson.id,
                             ),
                             if (is180Main)
                               _buildOptionalSpiralStation(
@@ -528,6 +561,136 @@ class _LearnTabState extends State<LearnTab> {
     );
   }
 
+  /// Full-width 1-card-per-day tile: tap ANYWHERE (including blank area!) to launch!
+  /// Never exposes internal words/dialogues on the surface!
+  Widget _buildCleanFullWidthLessonCard({
+    required ColorScheme cs,
+    required CourseLesson lesson,
+    required bool done,
+    required bool isCurrent,
+  }) {
+    final appending = _appendingLessonId == lesson.id;
+    final extraCount = widget.storage.getExtraDialoguesForLesson(lesson.id).length;
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Material(
+        color: isCurrent
+            ? const Color(0xFF28C76F).withValues(alpha: 0.1)
+            : (done ? cs.surfaceContainerLow : cs.surfaceContainerLowest),
+        borderRadius: BorderRadius.circular(20),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: () => _openFullLesson(lesson),
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: isCurrent
+                    ? const Color(0xFF28C76F)
+                    : (done
+                        ? const Color(0xFF28C76F).withValues(alpha: 0.4)
+                        : cs.outlineVariant.withValues(alpha: 0.45)),
+                width: isCurrent ? 2 : 1,
+              ),
+            ),
+            child: Row(
+              children: [
+                // Left Status Badge
+                Container(
+                  width: 50,
+                  height: 50,
+                  decoration: BoxDecoration(
+                    color: done
+                        ? const Color(0xFF28C76F)
+                        : (isCurrent
+                            ? const Color(0xFF39D98A)
+                            : cs.surfaceContainerHighest),
+                    borderRadius: BorderRadius.circular(15),
+                  ),
+                  child: Icon(
+                    done
+                        ? Icons.check_rounded
+                        : (isCurrent
+                            ? Icons.play_arrow_rounded
+                            : Icons.lock_open_rounded),
+                    color: (done || isCurrent)
+                        ? Colors.white
+                        : cs.onSurfaceVariant,
+                    size: 26,
+                  ),
+                ),
+                const SizedBox(width: 14),
+
+                // Center Title & Clean Subtitle (Zero word spoiler!)
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        lesson.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w800,
+                          color: (done || isCurrent)
+                              ? cs.onSurface
+                              : cs.onSurface.withValues(alpha: 0.78),
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        done
+                            ? '✅ 已掌握${extraCount > 0 ? " · 已AI加练 $extraCount 轮" : ""} · 点整行可随时复习'
+                            : (isCurrent
+                                ? '🚀 当前闯关 · 认词·拼写·对话一气呵成'
+                                : '盲盒待解锁 · 点整行即可开始学习'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: isCurrent
+                              ? const Color(0xFF1E9E54)
+                              : cs.onSurfaceVariant,
+                          fontWeight:
+                              isCurrent ? FontWeight.w600 : FontWeight.normal,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                // Optional AI Append Consolidation Button on Active/Completed Lessons Only!
+                if (isCurrent || done) ...[
+                  const SizedBox(width: 8),
+                  IconButton.filledTonal(
+                    tooltip: 'AI 追加本课新词与新对话继续巩固',
+                    onPressed:
+                        appending ? null : () => _appendAiConsolidation(lesson),
+                    icon: appending
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.auto_awesome_rounded, size: 18),
+                  ),
+                ] else
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    color: cs.onSurfaceVariant.withValues(alpha: 0.6),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildOptionalSpiralStation(
     ColorScheme cs,
     int day,
@@ -542,7 +705,7 @@ class _LearnTabState extends State<LearnTab> {
     final isMajor = station.kind != '3day';
 
     return Container(
-      margin: const EdgeInsets.only(top: 6, bottom: 14),
+      margin: const EdgeInsets.only(top: 2, bottom: 12),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: isMajor
@@ -622,209 +785,6 @@ class _LearnTabState extends State<LearnTab> {
             ],
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildLessonPathSection(
-    ColorScheme cs,
-    CourseLesson lesson,
-    Set<String> completed, {
-    required bool isCurrentLesson,
-  }) {
-    final extraWords = widget.storage.getExtraWordsForLesson(lesson.id);
-    final extraDlgs = widget.storage.getExtraDialoguesForLesson(lesson.id);
-    final allDialogues = [...lesson.dialogues, ...extraDlgs];
-    final appending = _appendingLessonId == lesson.id;
-
-    // PURE MAIN-LINE NODES ONLY: Basic Vocabulary -> Dialogue 1 -> Dialogue 2 (+ any AI-appended Dialogues)
-    // ZERO outer report node (report shows inside at the end of every section) & ZERO outer practice node!
-    final nodes = <({
-      String id,
-      String title,
-      String sub,
-      IconData icon,
-      VoidCallback onTap,
-    })>[
-      (
-        id: '${lesson.id}_words',
-        title: [...lesson.words, ...extraWords]
-            .take(3)
-            .map((w) => w.word)
-            .join(' · '),
-        sub: '基本词汇（${lesson.words.length + extraWords.length}词）',
-        icon: Icons.search_rounded,
-        onTap: () => _openNode(
-              lesson: lesson,
-              kind: LiulishuoNodeKind.words,
-              nodeId: '${lesson.id}_words',
-            ),
-      ),
-      for (int i = 0; i < allDialogues.length; i++)
-        (
-          id: '${lesson.id}_dlg_$i',
-          title: allDialogues[i].title,
-          sub: '情景双人对话 · 跟读/复述',
-          icon: Icons.forum_rounded,
-          onTap: () => _openNode(
-                lesson: lesson,
-                kind: LiulishuoNodeKind.dialogue,
-                nodeId: '${lesson.id}_dlg_$i',
-                dialogue: allDialogues[i],
-              ),
-        ),
-    ];
-
-    const indents = [12.0, 42.0, 22.0, 48.0];
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          child: Row(
-            children: [
-              const Expanded(child: Divider()),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                child: Text(
-                  lesson.title,
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.bold,
-                    color: cs.onSurfaceVariant,
-                  ),
-                ),
-              ),
-              const Expanded(child: Divider()),
-            ],
-          ),
-        ),
-        for (int i = 0; i < nodes.length; i++)
-          Padding(
-            padding: EdgeInsets.only(
-              left: indents[i % indents.length],
-              bottom: 14,
-            ),
-            child: _buildHexPathRow(
-              cs: cs,
-              title: nodes[i].title,
-              subtitle: nodes[i].sub,
-              icon: nodes[i].icon,
-              done: completed.contains(nodes[i].id),
-              highlightActive: isCurrentLesson &&
-                  !completed.contains(nodes[i].id) &&
-                  (i == 0 || completed.contains(nodes[i - 1].id)),
-              onTap: nodes[i].onTap,
-            ),
-          ),
-        Padding(
-          padding: const EdgeInsets.only(left: 14, bottom: 8),
-          child: OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(
-              visualDensity: VisualDensity.compact,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20),
-              ),
-            ),
-            onPressed: appending ? null : () => _appendAiConsolidation(lesson),
-            icon: appending
-                ? const SizedBox(
-                    width: 14,
-                    height: 14,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.auto_awesome_rounded, size: 16),
-            label: Text(
-              appending ? 'AI 正在追加词汇与新对话...' : '＋ AI 追加本课新词与对话巩固',
-              style: const TextStyle(fontSize: 12.5),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildHexPathRow({
-    required ColorScheme cs,
-    required String title,
-    required String subtitle,
-    required IconData icon,
-    required bool done,
-    required bool highlightActive,
-    required VoidCallback onTap,
-  }) {
-    final Color badgeBg = done
-        ? const Color(0xFF28C76F)
-        : (highlightActive
-            ? const Color(0xFF39D98A)
-            : cs.surfaceContainerHighest.withValues(alpha: 0.72));
-    final Color iconColor =
-        (done || highlightActive) ? Colors.white : cs.onSurfaceVariant;
-
-    return InkWell(
-      borderRadius: BorderRadius.circular(22),
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 6),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 62,
-              height: 62,
-              decoration: BoxDecoration(
-                color: badgeBg,
-                borderRadius: BorderRadius.circular(18),
-                boxShadow: [
-                  BoxShadow(
-                    color: (done || highlightActive)
-                        ? const Color(0xFF1E9E54).withValues(alpha: 0.35)
-                        : Colors.black.withValues(alpha: 0.08),
-                    offset: const Offset(0, 5),
-                    blurRadius: 0,
-                  ),
-                ],
-                border: highlightActive
-                    ? Border.all(color: Colors.white, width: 3)
-                    : null,
-              ),
-              child: Icon(
-                done ? Icons.check_rounded : icon,
-                color: iconColor,
-                size: 27,
-              ),
-            ),
-            const SizedBox(width: 14),
-            Flexible(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 15.5,
-                      fontWeight: FontWeight.bold,
-                      color: (done || highlightActive)
-                          ? cs.onSurface
-                          : cs.onSurface.withValues(alpha: 0.72),
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      color: cs.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }

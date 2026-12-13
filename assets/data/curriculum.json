@@ -3,153 +3,315 @@
     "day": 1,
     "week": 1,
     "weekTitle": "破冰与生存表达",
-    "title": "轻松自我介绍",
-    "subtitle": "Say Hi & Introduce Yourself",
+    "title": "万能人称与初次打招呼",
+    "subtitle": "Hello & Introductions",
     "level": "A0",
     "isReviewDay": false,
     "scenarioTitle": "青旅客厅遇见新室友",
     "scenarioRole": "友好的外国青旅室友 Alex",
     "scenarioPrompt": "You are Alex, a friendly 24-year-old traveler staying at the same hostel lounge. Greet the user warmly, ask their name and where they are from, and keep sentences very short and simple (A0 level).",
-    "goalZh": "说出自己的名字、来自哪里，并问对方的名字。",
+    "goalZh": "掌握最基础的 hello / I'm / you / your / what's / name / nice / meet 并开口打招呼",
     "goalEn": "User introduces their name, says where they are from, and asks Alex's name or responds warmly.",
     "openingLineEn": "Hey there! Nice to meet you. I'm Alex. What's your name?",
     "openingLineZh": "嗨！很高兴认识你。我叫 Alex，你叫什么名字？",
     "chunks": [
-      {"en": "Hi, I'm [Name].", "zh": "嗨，我是……", "tip": "I'm 读作 /aim/，自然连读", "exampleEn": "Hi, I'm Lin. Nice to meet you!", "exampleZh": "嗨，我是小林，很高兴认识你！"},
-      {"en": "Nice to meet you.", "zh": "很高兴认识你。", "tip": "meet you 常连读成 mee-chu", "exampleEn": "Nice to meet you, Alex!", "exampleZh": "很高兴认识你，Alex！"},
-      {"en": "I'm from [City/China].", "zh": "我来自……", "tip": "from 轻读，重音在城市名上", "exampleEn": "I'm from Shanghai, China.", "exampleZh": "我来自中国上海。"},
-      {"en": "You can call me [Name].", "zh": "你可以叫我……", "tip": "口语高频，比 My name is 更自然", "exampleEn": "You can call me Leo.", "exampleZh": "你可以叫我 Leo。"}
+      {
+        "en": "Hi, I'm [Name].",
+        "zh": "嗨，我是……",
+        "tip": "I'm 读作 /aim/，自然连读",
+        "exampleEn": "Hi, I'm Lin. Nice to meet you!",
+        "exampleZh": "嗨，我是小林，很高兴认识你！"
+      },
+      {
+        "en": "Nice to meet you.",
+        "zh": "很高兴认识你。",
+        "tip": "meet you 常连读成 mee-chu",
+        "exampleEn": "Nice to meet you, Alex!",
+        "exampleZh": "很高兴认识你，Alex！"
+      },
+      {
+        "en": "I'm from [City/China].",
+        "zh": "我来自……",
+        "tip": "from 轻读，重音在城市名上",
+        "exampleEn": "I'm from Shanghai, China.",
+        "exampleZh": "我来自中国上海。"
+      },
+      {
+        "en": "You can call me [Name].",
+        "zh": "你可以叫我……",
+        "tip": "口语高频，比 My name is 更自然",
+        "exampleEn": "You can call me Leo.",
+        "exampleZh": "你可以叫我 Leo。"
+      }
     ]
   },
   {
     "day": 2,
     "week": 1,
     "weekTitle": "破冰与生存表达",
-    "title": "听不懂怎么办（救命句）",
-    "subtitle": "Survival Phrases When Lost",
+    "title": "礼貌回应与请人慢说",
+    "subtitle": "Polite Replies & Slow Down",
     "level": "A0",
     "isReviewDay": false,
     "scenarioTitle": "遇到语速很快的店员",
     "scenarioRole": "热情但语速偏快的咖啡店员 Sam",
     "scenarioPrompt": "You are Sam, a friendly cafe barista. Start with a slightly long greeting, and when the user asks you to slow down or repeat, gladly slow down and speak very simply.",
-    "goalZh": "礼貌地让对方说慢一点，或再重复一遍。",
+    "goalZh": "掌握 yes / no / sorry / please / thanks / speak / slow / again 等礼貌救场词",
     "goalEn": "User asks Sam to repeat or speak slower.",
     "openingLineEn": "Hey welcome in! Would you like to try our seasonal caramel oat latte today?",
     "openingLineZh": "欢迎光临！今天要不要试试我们的季节限定焦糖燕麦拿铁？",
     "chunks": [
-      {"en": "Sorry, could you say that again?", "zh": "不好意思，能再说一遍吗？", "tip": "最万能的救场句，比 Pardon 更常用", "exampleEn": "Sorry, could you say that again?", "exampleZh": "不好意思，能再说一遍吗？"},
-      {"en": "Could you speak slower, please?", "zh": "请问能说慢一点吗？", "tip": "slower 重音在 slow", "exampleEn": "Could you speak a bit slower, please?", "exampleZh": "能稍微说慢一点吗？"},
-      {"en": "What does [word] mean?", "zh": "……是什么意思？", "tip": "遇到生词直接套用", "exampleEn": "What does 'seasonal' mean?", "exampleZh": "seasonal 是什么意思？"},
-      {"en": "I'm still learning English.", "zh": "我还在学英语呢。", "tip": "说出来对方立刻会放慢语速帮你", "exampleEn": "Sorry, I'm still learning English.", "exampleZh": "不好意思，我还在学英语。"}
+      {
+        "en": "Sorry, could you say that again?",
+        "zh": "不好意思，能再说一遍吗？",
+        "tip": "最万能的救场句，比 Pardon 更常用",
+        "exampleEn": "Sorry, could you say that again?",
+        "exampleZh": "不好意思，能再说一遍吗？"
+      },
+      {
+        "en": "Could you speak slower, please?",
+        "zh": "请问能说慢一点吗？",
+        "tip": "slower 重音在 slow",
+        "exampleEn": "Could you speak a bit slower, please?",
+        "exampleZh": "能稍微说慢一点吗？"
+      },
+      {
+        "en": "What does [word] mean?",
+        "zh": "……是什么意思？",
+        "tip": "遇到生词直接套用",
+        "exampleEn": "What does 'seasonal' mean?",
+        "exampleZh": "seasonal 是什么意思？"
+      },
+      {
+        "en": "I'm still learning English.",
+        "zh": "我还在学英语呢。",
+        "tip": "说出来对方立刻会放慢语速帮你",
+        "exampleEn": "Sorry, I'm still learning English.",
+        "exampleZh": "不好意思，我还在学英语。"
+      }
     ]
   },
   {
     "day": 3,
     "week": 1,
     "weekTitle": "破冰与生存表达",
-    "title": "咖啡店点单",
-    "subtitle": "Ordering Coffee Like a Local",
+    "title": "核心人称与介绍朋友",
+    "subtitle": "He, She, We, They & Friends",
     "level": "A0",
     "isReviewDay": false,
     "scenarioTitle": "点一杯冰美式或拿铁",
     "scenarioRole": "咖啡店店员 Mia",
     "scenarioPrompt": "You are Mia, a barista at a cozy coffee shop. Take the user's coffee order: ask hot or iced, size, and for here or to go. Keep responses short.",
-    "goalZh": "成功点一杯咖啡，说明要冰的还是热的，以及打包带走。",
+    "goalZh": "掌握 he / she / we / they / is / are / my / friend / from 介绍自己与朋友",
     "goalEn": "User orders a drink, specifies hot or iced, and says for here or to go.",
     "openingLineEn": "Hi! What can I get for you today?",
     "openingLineZh": "嗨！今天想喝点什么？",
     "chunks": [
-      {"en": "Could I get a [drink], please?", "zh": "我能要一杯……吗？", "tip": "点单万能句，比 I want 礼貌自然得多", "exampleEn": "Could I get an iced Americano, please?", "exampleZh": "请给我来一杯冰美式。"},
-      {"en": "Iced / Hot, please.", "zh": "要冰的 / 热的，谢谢。", "tip": "iced 结尾 t 音轻轻带过", "exampleEn": "Iced, please. Medium size.", "exampleZh": "冰的，中杯，谢谢。"},
-      {"en": "Less ice, please.", "zh": "麻烦少冰。", "tip": "同理可用 No ice（去冰）、Less sugar（少糖）", "exampleEn": "Can I get less ice, please?", "exampleZh": "可以少放点冰吗？"},
-      {"en": "To go, please.", "zh": "打包带走，谢谢。", "tip": "堂食说 For here", "exampleEn": "To go, please. Thanks!", "exampleZh": "带走，谢谢！"}
+      {
+        "en": "Could I get a [drink], please?",
+        "zh": "我能要一杯……吗？",
+        "tip": "点单万能句，比 I want 礼貌自然得多",
+        "exampleEn": "Could I get an iced Americano, please?",
+        "exampleZh": "请给我来一杯冰美式。"
+      },
+      {
+        "en": "Iced / Hot, please.",
+        "zh": "要冰的 / 热的，谢谢。",
+        "tip": "iced 结尾 t 音轻轻带过",
+        "exampleEn": "Iced, please. Medium size.",
+        "exampleZh": "冰的，中杯，谢谢。"
+      },
+      {
+        "en": "Less ice, please.",
+        "zh": "麻烦少冰。",
+        "tip": "同理可用 No ice（去冰）、Less sugar（少糖）",
+        "exampleEn": "Can I get less ice, please?",
+        "exampleZh": "可以少放点冰吗？"
+      },
+      {
+        "en": "To go, please.",
+        "zh": "打包带走，谢谢。",
+        "tip": "堂食说 For here",
+        "exampleEn": "To go, please. Thanks!",
+        "exampleZh": "带走，谢谢！"
+      }
     ]
   },
   {
     "day": 4,
     "week": 1,
     "weekTitle": "破冰与生存表达",
-    "title": "餐厅点餐与结账",
-    "subtitle": "Dining Out & Paying the Bill",
+    "title": "万能动词：想要与喜欢",
+    "subtitle": "Want, Like, Need & Drinks",
     "level": "A0",
     "isReviewDay": false,
     "scenarioTitle": "在国外街头小馆吃饭",
     "scenarioRole": "热情的餐厅服务员 Tom",
     "scenarioPrompt": "You are Tom, a waiter at a casual bistro. Welcome the user, recommend a dish when asked, take their order, and respond when they ask for the check.",
-    "goalZh": "让服务员推荐一道菜、点餐，并礼貌买单。",
+    "goalZh": "掌握 this / that / have / want / like / need 搭配 water / coffee / tea 表达需求",
     "goalEn": "User asks for a recommendation or orders food, and asks for the check.",
     "openingLineEn": "Welcome! Table for one today?",
     "openingLineZh": "欢迎光临！今天一位吗？",
     "chunks": [
-      {"en": "Table for one / two, please.", "zh": "一位 / 两位，谢谢。", "tip": "进餐厅第一句", "exampleEn": "Hi, table for two, please.", "exampleZh": "你好，两位。"},
-      {"en": "What do you recommend?", "zh": "你有什么推荐的吗？", "tip": "recommend 重音在 mend", "exampleEn": "What do you recommend here?", "exampleZh": "你们这儿有什么招牌推荐？"},
-      {"en": "I'll have this one.", "zh": "我就点这个。", "tip": "指着菜单直接说，超实用", "exampleEn": "Sounds great, I'll have this one.", "exampleZh": "听起来不错，我要这个。"},
-      {"en": "Check, please.", "zh": "麻烦买单。", "tip": "美式说 Check，英式常说 Bill", "exampleEn": "Excuse me, check, please!", "exampleZh": "不好意思，买单！"}
+      {
+        "en": "Table for one / two, please.",
+        "zh": "一位 / 两位，谢谢。",
+        "tip": "进餐厅第一句",
+        "exampleEn": "Hi, table for two, please.",
+        "exampleZh": "你好，两位。"
+      },
+      {
+        "en": "What do you recommend?",
+        "zh": "你有什么推荐的吗？",
+        "tip": "recommend 重音在 mend",
+        "exampleEn": "What do you recommend here?",
+        "exampleZh": "你们这儿有什么招牌推荐？"
+      },
+      {
+        "en": "I'll have this one.",
+        "zh": "我就点这个。",
+        "tip": "指着菜单直接说，超实用",
+        "exampleEn": "Sounds great, I'll have this one.",
+        "exampleZh": "听起来不错，我要这个。"
+      },
+      {
+        "en": "Check, please.",
+        "zh": "麻烦买单。",
+        "tip": "美式说 Check，英式常说 Bill",
+        "exampleEn": "Excuse me, check, please!",
+        "exampleZh": "不好意思，买单！"
+      }
     ]
   },
   {
     "day": 5,
     "week": 1,
     "weekTitle": "破冰与生存表达",
-    "title": "问路与交通",
-    "subtitle": "Asking for Directions",
+    "title": "万能提问：Do / Can / Where",
+    "subtitle": "Asking Questions Easily",
     "level": "A0",
     "isReviewDay": false,
     "scenarioTitle": "在地铁站附近找书店",
     "scenarioRole": "热心的当地路人 Emma",
     "scenarioPrompt": "You are Emma, a helpful local pedestrian. Give clear, short directions to the nearest subway station or bookstore (e.g., go straight and turn left, 5 minutes walk).",
-    "goalZh": "问清楚去地铁站或书店怎么走，以及走路远不远。",
+    "goalZh": "掌握 do / don't / can / where / here / there / go / help / know 万能提问骨架",
     "goalEn": "User asks for directions and asks how far it is.",
     "openingLineEn": "Oh hi! Do you need any help finding something?",
     "openingLineZh": "哦你好！需要帮忙找什么地方吗？",
     "chunks": [
-      {"en": "Excuse me, where is [place]?", "zh": "打扰一下，……在哪里？", "tip": "Excuse me 礼貌引起注意", "exampleEn": "Excuse me, where is the subway station?", "exampleZh": "打扰一下，地铁站在哪？"},
-      {"en": "How do I get to [place]?", "zh": "去……怎么走？", "tip": "get to 连读顺滑", "exampleEn": "How do I get to the bookstore?", "exampleZh": "去书店怎么走？"},
-      {"en": "Is it far from here?", "zh": "离这里远吗？", "tip": "问距离必备", "exampleEn": "Is it far from here on foot?", "exampleZh": "从这儿走过去远吗？"},
-      {"en": "Go straight and turn left.", "zh": "直走然后左转。", "tip": "听懂指路核心词：straight/left/right", "exampleEn": "Got it, go straight and turn left. Thanks!", "exampleZh": "明白了，直走左转，谢谢！"}
+      {
+        "en": "Excuse me, where is [place]?",
+        "zh": "打扰一下，……在哪里？",
+        "tip": "Excuse me 礼貌引起注意",
+        "exampleEn": "Excuse me, where is the subway station?",
+        "exampleZh": "打扰一下，地铁站在哪？"
+      },
+      {
+        "en": "How do I get to [place]?",
+        "zh": "去……怎么走？",
+        "tip": "get to 连读顺滑",
+        "exampleEn": "How do I get to the bookstore?",
+        "exampleZh": "去书店怎么走？"
+      },
+      {
+        "en": "Is it far from here?",
+        "zh": "离这里远吗？",
+        "tip": "问距离必备",
+        "exampleEn": "Is it far from here on foot?",
+        "exampleZh": "从这儿走过去远吗？"
+      },
+      {
+        "en": "Go straight and turn left.",
+        "zh": "直走然后左转。",
+        "tip": "听懂指路核心词：straight/left/right",
+        "exampleEn": "Got it, go straight and turn left. Thanks!",
+        "exampleZh": "明白了，直走左转，谢谢！"
+      }
     ]
   },
   {
     "day": 6,
     "week": 1,
     "weekTitle": "破冰与生存表达",
-    "title": "数字、时间与支付",
-    "subtitle": "Prices, Time & Payment",
+    "title": "数字、价格与买单支付",
+    "subtitle": "Prices & Paying Easily",
     "level": "A0",
     "isReviewDay": false,
     "scenarioTitle": "在便利店买零食和饮料",
     "scenarioRole": "便利店收银员 Jack",
     "scenarioPrompt": "You are Jack, a convenience store cashier. Tell the user prices clearly (e.g., $6.50), answer about card/phone payment, and keep it friendly and brief.",
-    "goalZh": "问清商品价格，并确认能不能刷卡或手机支付。",
+    "goalZh": "掌握 how / much / one / two / buy / pay / card / cash / bill 问价与结账",
     "goalEn": "User asks the price and asks if they can pay by card or phone.",
     "openingLineEn": "Hey! Is that everything for you today?",
     "openingLineZh": "嗨！今天就买这些吗？",
     "chunks": [
-      {"en": "How much is this?", "zh": "这个多少钱？", "tip": "多个东西用 How much are these?", "exampleEn": "How much is this water?", "exampleZh": "这瓶水多少钱？"},
-      {"en": "Can I pay by card?", "zh": "可以刷卡吗？", "tip": "手机支付可以说 Apple Pay / mobile pay", "exampleEn": "Can I pay by card or phone?", "exampleZh": "可以刷卡或手机支付吗？"},
-      {"en": "Around [time].", "zh": "大概……点左右。", "tip": "表达大约时间最自然", "exampleEn": "Let's meet around 7 o'clock.", "exampleZh": "我们大概七点见吧。"},
-      {"en": "No receipt, thanks.", "zh": "不用小票，谢谢。", "tip": "receipt 里的 p 不发音，读 /rɪˈsiːt/", "exampleEn": "No receipt, thanks. Have a nice day!", "exampleZh": "不用小票了谢谢，祝你愉快！"}
+      {
+        "en": "How much is this?",
+        "zh": "这个多少钱？",
+        "tip": "多个东西用 How much are these?",
+        "exampleEn": "How much is this water?",
+        "exampleZh": "这瓶水多少钱？"
+      },
+      {
+        "en": "Can I pay by card?",
+        "zh": "可以刷卡吗？",
+        "tip": "手机支付可以说 Apple Pay / mobile pay",
+        "exampleEn": "Can I pay by card or phone?",
+        "exampleZh": "可以刷卡或手机支付吗？"
+      },
+      {
+        "en": "Around [time].",
+        "zh": "大概……点左右。",
+        "tip": "表达大约时间最自然",
+        "exampleEn": "Let's meet around 7 o'clock.",
+        "exampleZh": "我们大概七点见吧。"
+      },
+      {
+        "en": "No receipt, thanks.",
+        "zh": "不用小票，谢谢。",
+        "tip": "receipt 里的 p 不发音，读 /rɪˈsiːt/",
+        "exampleEn": "No receipt, thanks. Have a nice day!",
+        "exampleZh": "不用小票了谢谢，祝你愉快！"
+      }
     ]
   },
   {
     "day": 7,
     "week": 1,
     "weekTitle": "破冰与生存表达",
-    "title": "第 1 周综合复盘",
-    "subtitle": "Week 1 Review: First Day in a New City",
+    "title": "常见动物、水果与随身物品",
+    "subtitle": "Animals, Fruits & Daily Items",
     "level": "A0",
     "isReviewDay": true,
     "scenarioTitle": "新城市第一天串联实战",
     "scenarioRole": "既是路人又是咖啡馆常客的友好友人 Chris",
     "scenarioPrompt": "You are Chris, a friendly local. Guide the user through a fun Week 1 review: greet them, chat briefly about where they are from, help them order a coffee, and give simple directions. Praise their progress!",
-    "goalZh": "综合运用本周句型：打招呼 + 让对方慢点说 + 点咖啡，完成 5 轮对话。",
+    "goalZh": "用前 6 天骨架词套入 cat / dog / apple / orange / book / phone / bag / key 灵活造句",
     "goalEn": "User completes at least 4-5 turns combining greeting, coffee ordering or asking directions.",
     "openingLineEn": "Hey! You look new around here. I'm Chris! Are you visiting?",
     "openingLineZh": "嗨！看你像是刚来这儿的。我叫 Chris！你是来旅游的吗？",
     "chunks": [
-      {"en": "Hi, I'm ... / I'm from ...", "zh": "自我介绍", "tip": "回顾 Day 1", "exampleEn": "Hi, I'm Lin, I'm from China.", "exampleZh": "嗨，我是小林，来自中国。"},
-      {"en": "Could you speak slower?", "zh": "救场句", "tip": "回顾 Day 2", "exampleEn": "Sorry, could you speak slower?", "exampleZh": "不好意思，能说慢点吗？"},
-      {"en": "Could I get ... / How much is ...?", "zh": "点单与问价", "tip": "回顾 Day 3 & 6", "exampleEn": "Could I get an iced latte? How much is it?", "exampleZh": "来一杯冰拿铁，多少钱？"}
+      {
+        "en": "Hi, I'm ... / I'm from ...",
+        "zh": "自我介绍",
+        "tip": "回顾 Day 1",
+        "exampleEn": "Hi, I'm Lin, I'm from China.",
+        "exampleZh": "嗨，我是小林，来自中国。"
+      },
+      {
+        "en": "Could you speak slower?",
+        "zh": "救场句",
+        "tip": "回顾 Day 2",
+        "exampleEn": "Sorry, could you speak slower?",
+        "exampleZh": "不好意思，能说慢点吗？"
+      },
+      {
+        "en": "Could I get ... / How much is ...?",
+        "zh": "点单与问价",
+        "tip": "回顾 Day 3 & 6",
+        "exampleEn": "Could I get an iced latte? How much is it?",
+        "exampleZh": "来一杯冰拿铁，多少钱？"
+      }
     ]
   },
   {
@@ -168,10 +330,34 @@
     "openingLineEn": "Morning! How's it going?",
     "openingLineZh": "早呀！最近怎么样？",
     "chunks": [
-      {"en": "How's it going?", "zh": "近来怎么样？", "tip": "老外最常用的打招呼，比 How are you 更自然", "exampleEn": "Hey Sarah! How's it going?", "exampleZh": "嗨 Sarah，怎么样呀？"},
-      {"en": "Pretty good, thanks. You?", "zh": "挺好的，谢谢。你呢？", "tip": "万能回答，记得反问一句 You?", "exampleEn": "Pretty good, thanks. How about you?", "exampleZh": "挺不错的，你呢？"},
-      {"en": "Not bad at all.", "zh": "还不错呀。", "tip": "bad at all 连读", "exampleEn": "Not bad, just a bit busy.", "exampleZh": "还行，就是有点忙。"},
-      {"en": "Same old, same old.", "zh": "老样子，老一套。", "tip": "地道熟人寒暄", "exampleEn": "Haha, same old, same old.", "exampleZh": "哈哈，还是老样子。"}
+      {
+        "en": "How's it going?",
+        "zh": "近来怎么样？",
+        "tip": "老外最常用的打招呼，比 How are you 更自然",
+        "exampleEn": "Hey Sarah! How's it going?",
+        "exampleZh": "嗨 Sarah，怎么样呀？"
+      },
+      {
+        "en": "Pretty good, thanks. You?",
+        "zh": "挺好的，谢谢。你呢？",
+        "tip": "万能回答，记得反问一句 You?",
+        "exampleEn": "Pretty good, thanks. How about you?",
+        "exampleZh": "挺不错的，你呢？"
+      },
+      {
+        "en": "Not bad at all.",
+        "zh": "还不错呀。",
+        "tip": "bad at all 连读",
+        "exampleEn": "Not bad, just a bit busy.",
+        "exampleZh": "还行，就是有点忙。"
+      },
+      {
+        "en": "Same old, same old.",
+        "zh": "老样子，老一套。",
+        "tip": "地道熟人寒暄",
+        "exampleEn": "Haha, same old, same old.",
+        "exampleZh": "哈哈，还是老样子。"
+      }
     ]
   },
   {
@@ -190,9 +376,27 @@
     "openingLineEn": "Whoa, it's freezing outside today! Did you check the weather?",
     "openingLineZh": "哇，今天外面冷死了！你看天气预报了吗？",
     "chunks": [
-      {"en": "It's freezing / boiling today.", "zh": "今天冷死了 / 热死了。", "tip": "比 very cold / very hot 地道一百倍", "exampleEn": "Yeah, it's freezing! I need a jacket.", "exampleZh": "是啊冷死了，我得穿件外套。"},
-      {"en": "Looks like it's gonna rain.", "zh": "看起来要下雨了。", "tip": "gonna = going to，口语必用", "exampleEn": "Looks like it's gonna rain later.", "exampleZh": "看着待会儿要下雨。"},
-      {"en": "I hate humid weather.", "zh": "我讨厌潮湿闷热的天气。", "tip": "humid 读 /ˈhjuːmɪd/", "exampleEn": "I love autumn, I hate humid summers.", "exampleZh": "我喜欢秋天，讨厌潮湿的夏天。"}
+      {
+        "en": "It's freezing / boiling today.",
+        "zh": "今天冷死了 / 热死了。",
+        "tip": "比 very cold / very hot 地道一百倍",
+        "exampleEn": "Yeah, it's freezing! I need a jacket.",
+        "exampleZh": "是啊冷死了，我得穿件外套。"
+      },
+      {
+        "en": "Looks like it's gonna rain.",
+        "zh": "看起来要下雨了。",
+        "tip": "gonna = going to，口语必用",
+        "exampleEn": "Looks like it's gonna rain later.",
+        "exampleZh": "看着待会儿要下雨。"
+      },
+      {
+        "en": "I hate humid weather.",
+        "zh": "我讨厌潮湿闷热的天气。",
+        "tip": "humid 读 /ˈhjuːmɪd/",
+        "exampleEn": "I love autumn, I hate humid summers.",
+        "exampleZh": "我喜欢秋天，讨厌潮湿的夏天。"
+      }
     ]
   },
   {
@@ -211,10 +415,34 @@
     "openingLineEn": "I'm starving! What are you in the mood for tonight?",
     "openingLineZh": "我快饿死了！你今晚想吃点啥？",
     "chunks": [
-      {"en": "I'm a big fan of [food].", "zh": "我超爱吃……", "tip": "万能表达喜欢，不限于食物", "exampleEn": "I'm a big fan of Japanese ramen.", "exampleZh": "我超爱吃日式拉面。"},
-      {"en": "I'm craving [food].", "zh": "我现在特别馋……", "tip": "craving 表示嘴馋、极想吃", "exampleEn": "I'm really craving BBQ tonight.", "exampleZh": "我今晚特别馋烧烤。"},
-      {"en": "I can't handle spicy food.", "zh": "我吃不了辣。", "tip": "能吃辣说 I love spicy food", "exampleEn": "Looks good, but I can't handle spicy food.", "exampleZh": "看着不错，但我吃不了辣。"},
-      {"en": "It tastes amazing!", "zh": "太好吃了！", "tip": "比 delicious 更口语", "exampleEn": "Let's go there, the soup tastes amazing!", "exampleZh": "去那家吧，汤超好喝！"}
+      {
+        "en": "I'm a big fan of [food].",
+        "zh": "我超爱吃……",
+        "tip": "万能表达喜欢，不限于食物",
+        "exampleEn": "I'm a big fan of Japanese ramen.",
+        "exampleZh": "我超爱吃日式拉面。"
+      },
+      {
+        "en": "I'm craving [food].",
+        "zh": "我现在特别馋……",
+        "tip": "craving 表示嘴馋、极想吃",
+        "exampleEn": "I'm really craving BBQ tonight.",
+        "exampleZh": "我今晚特别馋烧烤。"
+      },
+      {
+        "en": "I can't handle spicy food.",
+        "zh": "我吃不了辣。",
+        "tip": "能吃辣说 I love spicy food",
+        "exampleEn": "Looks good, but I can't handle spicy food.",
+        "exampleZh": "看着不错，但我吃不了辣。"
+      },
+      {
+        "en": "It tastes amazing!",
+        "zh": "太好吃了！",
+        "tip": "比 delicious 更口语",
+        "exampleEn": "Let's go there, the soup tastes amazing!",
+        "exampleZh": "去那家吧，汤超好喝！"
+      }
     ]
   },
   {
@@ -233,10 +461,34 @@
     "openingLineEn": "Hi there! Let me know if you're looking for anything specific.",
     "openingLineZh": "你好呀！如果想找什么款式随时告诉我。",
     "chunks": [
-      {"en": "I'm just looking, thanks.", "zh": "我先随便看看，谢谢。", "tip": "社恐逛街防推销神器", "exampleEn": "I'm just looking around, thanks.", "exampleZh": "我先随便逛逛，谢谢。"},
-      {"en": "Do you have this in a larger size?", "zh": "这件有大一码的吗？", "tip": "小一码换 smaller，其他颜色换 another color", "exampleEn": "Do you have this jacket in medium?", "exampleZh": "这件外套有 M 码吗？"},
-      {"en": "Can I try this on?", "zh": "我可以试穿一下吗？", "tip": "try on 试穿", "exampleEn": "Where is the fitting room? Can I try this on?", "exampleZh": "试衣间在哪？我能试穿吗？"},
-      {"en": "I'll take it.", "zh": "我买了 / 我要这件。", "tip": "干脆利落", "exampleEn": "It fits great! I'll take it.", "exampleZh": "很合身！我买了。"}
+      {
+        "en": "I'm just looking, thanks.",
+        "zh": "我先随便看看，谢谢。",
+        "tip": "社恐逛街防推销神器",
+        "exampleEn": "I'm just looking around, thanks.",
+        "exampleZh": "我先随便逛逛，谢谢。"
+      },
+      {
+        "en": "Do you have this in a larger size?",
+        "zh": "这件有大一码的吗？",
+        "tip": "小一码换 smaller，其他颜色换 another color",
+        "exampleEn": "Do you have this jacket in medium?",
+        "exampleZh": "这件外套有 M 码吗？"
+      },
+      {
+        "en": "Can I try this on?",
+        "zh": "我可以试穿一下吗？",
+        "tip": "try on 试穿",
+        "exampleEn": "Where is the fitting room? Can I try this on?",
+        "exampleZh": "试衣间在哪？我能试穿吗？"
+      },
+      {
+        "en": "I'll take it.",
+        "zh": "我买了 / 我要这件。",
+        "tip": "干脆利落",
+        "exampleEn": "It fits great! I'll take it.",
+        "exampleZh": "很合身！我买了。"
+      }
     ]
   },
   {
@@ -255,10 +507,34 @@
     "openingLineEn": "Hey! Have you watched any good movies or shows lately?",
     "openingLineZh": "嗨！最近有没有看什么好看的电影或剧？",
     "chunks": [
-      {"en": "Have you watched [name]?", "zh": "你看过……吗？", "tip": "开启追剧话题", "exampleEn": "Have you watched Inception?", "exampleZh": "你看过《盗梦空间》吗？"},
-      {"en": "I'm really into [topic].", "zh": "我最近超迷……", "tip": "年轻人最高频的爱好表达", "exampleEn": "I'm really into sci-fi movies.", "exampleZh": "我超喜欢科幻片。"},
-      {"en": "It's totally worth watching.", "zh": "绝对值得一看！", "tip": "安利神句", "exampleEn": "You should try it, it's totally worth watching.", "exampleZh": "你该看看，绝对值！"},
-      {"en": "What kind of music do you like?", "zh": "你喜欢什么类型的音乐？", "tip": "顺手把话抛给对方", "exampleEn": "What kind of music are you into?", "exampleZh": "你平时听什么歌？"}
+      {
+        "en": "Have you watched [name]?",
+        "zh": "你看过……吗？",
+        "tip": "开启追剧话题",
+        "exampleEn": "Have you watched Inception?",
+        "exampleZh": "你看过《盗梦空间》吗？"
+      },
+      {
+        "en": "I'm really into [topic].",
+        "zh": "我最近超迷……",
+        "tip": "年轻人最高频的爱好表达",
+        "exampleEn": "I'm really into sci-fi movies.",
+        "exampleZh": "我超喜欢科幻片。"
+      },
+      {
+        "en": "It's totally worth watching.",
+        "zh": "绝对值得一看！",
+        "tip": "安利神句",
+        "exampleEn": "You should try it, it's totally worth watching.",
+        "exampleZh": "你该看看，绝对值！"
+      },
+      {
+        "en": "What kind of music do you like?",
+        "zh": "你喜欢什么类型的音乐？",
+        "tip": "顺手把话抛给对方",
+        "exampleEn": "What kind of music are you into?",
+        "exampleZh": "你平时听什么歌？"
+      }
     ]
   },
   {
@@ -277,10 +553,34 @@
     "openingLineEn": "Thank goodness it's Friday! Got any plans for the weekend?",
     "openingLineZh": "谢天谢地终于周五了！周末有什么安排吗？",
     "chunks": [
-      {"en": "Any plans for the weekend?", "zh": "周末有什么安排吗？", "tip": "周五万能开场白", "exampleEn": "Not much, how about you? Any plans?", "exampleZh": "没啥安排，你呢？"},
-      {"en": "I just wanna chill at home.", "zh": "我就想在家躺平放松。", "tip": "chill 放松/躺平，wanna = want to", "exampleEn": "I'm tired, I just wanna chill at home.", "exampleZh": "累了，就想在家躺着。"},
-      {"en": "I'm planning to [do sth].", "zh": "我打算去……", "tip": "后接动词原形", "exampleEn": "I'm planning to hit the gym and play games.", "exampleZh": "我打算去健身，再打会儿游戏。"},
-      {"en": "Sounds fun / awesome!", "zh": "听起来好棒！", "tip": "夸奖别人计划的万能回复", "exampleEn": "Camping? Sounds awesome!", "exampleZh": "去露营？听起来超棒！"}
+      {
+        "en": "Any plans for the weekend?",
+        "zh": "周末有什么安排吗？",
+        "tip": "周五万能开场白",
+        "exampleEn": "Not much, how about you? Any plans?",
+        "exampleZh": "没啥安排，你呢？"
+      },
+      {
+        "en": "I just wanna chill at home.",
+        "zh": "我就想在家躺平放松。",
+        "tip": "chill 放松/躺平，wanna = want to",
+        "exampleEn": "I'm tired, I just wanna chill at home.",
+        "exampleZh": "累了，就想在家躺着。"
+      },
+      {
+        "en": "I'm planning to [do sth].",
+        "zh": "我打算去……",
+        "tip": "后接动词原形",
+        "exampleEn": "I'm planning to hit the gym and play games.",
+        "exampleZh": "我打算去健身，再打会儿游戏。"
+      },
+      {
+        "en": "Sounds fun / awesome!",
+        "zh": "听起来好棒！",
+        "tip": "夸奖别人计划的万能回复",
+        "exampleEn": "Camping? Sounds awesome!",
+        "exampleZh": "去露营？听起来超棒！"
+      }
     ]
   },
   {
@@ -299,8 +599,20 @@
     "openingLineEn": "Hey! How's it going? The weather is so nice today—what should we eat first?",
     "openingLineZh": "嗨！怎么样？今天天气真好——我们先去吃点啥？",
     "chunks": [
-      {"en": "Pretty good! / It's freezing...", "zh": "寒暄与天气", "tip": "回顾 Day 8-9", "exampleEn": "Pretty good! A bit chilly today though.", "exampleZh": "挺好的！就是今天有点凉。"},
-      {"en": "I'm craving ... / I'm into ...", "zh": "美食与爱好", "tip": "回顾 Day 10 & 12", "exampleEn": "I'm craving hotpot, and I'm into action movies.", "exampleZh": "我馋火锅了，电影喜欢动作片。"}
+      {
+        "en": "Pretty good! / It's freezing...",
+        "zh": "寒暄与天气",
+        "tip": "回顾 Day 8-9",
+        "exampleEn": "Pretty good! A bit chilly today though.",
+        "exampleZh": "挺好的！就是今天有点凉。"
+      },
+      {
+        "en": "I'm craving ... / I'm into ...",
+        "zh": "美食与爱好",
+        "tip": "回顾 Day 10 & 12",
+        "exampleEn": "I'm craving hotpot, and I'm into action movies.",
+        "exampleZh": "我馋火锅了，电影喜欢动作片。"
+      }
     ]
   },
   {
@@ -319,10 +631,34 @@
     "openingLineEn": "So, what do you do for a living?",
     "openingLineZh": "对了，你是做什么工作的呀？",
     "chunks": [
-      {"en": "What do you do for a living?", "zh": "你是做什么工作的？", "tip": "比 What is your job 礼貌地道得多", "exampleEn": "Nice! What do you do for a living?", "exampleZh": "不错耶！你是做什么的？"},
-      {"en": "I work in [industry].", "zh": "我在……行业工作。", "tip": "比如 tech / design / finance / marketing", "exampleEn": "I work in tech as a developer.", "exampleZh": "我在互联网行业做开发。"},
-      {"en": "It's busy, but I like it.", "zh": "挺忙的，但我还挺喜欢。", "tip": "或者 It's okay, pays the bills（还行，混口饭吃）", "exampleEn": "It's pretty busy, but I'm learning a lot.", "exampleZh": "挺忙的，但学到不少东西。"},
-      {"en": "I'm working on [project].", "zh": "我最近在做……项目。", "tip": "分享近况超实用", "exampleEn": "I'm working on my own English app!", "exampleZh": "我最近在做自己的英语 App！"}
+      {
+        "en": "What do you do for a living?",
+        "zh": "你是做什么工作的？",
+        "tip": "比 What is your job 礼貌地道得多",
+        "exampleEn": "Nice! What do you do for a living?",
+        "exampleZh": "不错耶！你是做什么的？"
+      },
+      {
+        "en": "I work in [industry].",
+        "zh": "我在……行业工作。",
+        "tip": "比如 tech / design / finance / marketing",
+        "exampleEn": "I work in tech as a developer.",
+        "exampleZh": "我在互联网行业做开发。"
+      },
+      {
+        "en": "It's busy, but I like it.",
+        "zh": "挺忙的，但我还挺喜欢。",
+        "tip": "或者 It's okay, pays the bills（还行，混口饭吃）",
+        "exampleEn": "It's pretty busy, but I'm learning a lot.",
+        "exampleZh": "挺忙的，但学到不少东西。"
+      },
+      {
+        "en": "I'm working on [project].",
+        "zh": "我最近在做……项目。",
+        "tip": "分享近况超实用",
+        "exampleEn": "I'm working on my own English app!",
+        "exampleZh": "我最近在做自己的英语 App！"
+      }
     ]
   },
   {
@@ -341,10 +677,34 @@
     "openingLineEn": "You look tired! Rough day at work today?",
     "openingLineZh": "你看着好累啊！今天上班很不顺吗？",
     "chunks": [
-      {"en": "I'm exhausted.", "zh": "我累瘫了。", "tip": "比 I'm very tired 更有画面感，读 /ɪɡˈzɔːstɪd/", "exampleEn": "Yeah, I'm totally exhausted.", "exampleZh": "是啊，我彻底累瘫了。"},
-      {"en": "Today was rough.", "zh": "今天太难熬了。", "tip": "rough 粗糙的、艰难的", "exampleEn": "Today was rough. Too many meetings.", "exampleZh": "今天太难了，会开个没完。"},
-      {"en": "That's so annoying!", "zh": "这也太烦人了吧！", "tip": "吐槽必备", "exampleEn": "The subway broke down—that's so annoying!", "exampleZh": "地铁居然故障了，太烦人了！"},
-      {"en": "I feel much better now.", "zh": "聊完感觉好多了。", "tip": "收尾暖心句", "exampleEn": "Thanks for listening, I feel much better now.", "exampleZh": "谢谢你听我吐槽，好多了。"}
+      {
+        "en": "I'm exhausted.",
+        "zh": "我累瘫了。",
+        "tip": "比 I'm very tired 更有画面感，读 /ɪɡˈzɔːstɪd/",
+        "exampleEn": "Yeah, I'm totally exhausted.",
+        "exampleZh": "是啊，我彻底累瘫了。"
+      },
+      {
+        "en": "Today was rough.",
+        "zh": "今天太难熬了。",
+        "tip": "rough 粗糙的、艰难的",
+        "exampleEn": "Today was rough. Too many meetings.",
+        "exampleZh": "今天太难了，会开个没完。"
+      },
+      {
+        "en": "That's so annoying!",
+        "zh": "这也太烦人了吧！",
+        "tip": "吐槽必备",
+        "exampleEn": "The subway broke down—that's so annoying!",
+        "exampleZh": "地铁居然故障了，太烦人了！"
+      },
+      {
+        "en": "I feel much better now.",
+        "zh": "聊完感觉好多了。",
+        "tip": "收尾暖心句",
+        "exampleEn": "Thanks for listening, I feel much better now.",
+        "exampleZh": "谢谢你听我吐槽，好多了。"
+      }
     ]
   },
   {
@@ -363,10 +723,34 @@
     "openingLineEn": "Hey, random question: do you prefer working from home or going to the office?",
     "openingLineZh": "嘿，随便问一句：你更喜欢居家办公还是去公司？",
     "chunks": [
-      {"en": "In my opinion, ...", "zh": "在我看来……", "tip": "或者 Honestly, I think...", "exampleEn": "In my opinion, working from home saves time.", "exampleZh": "我觉得居家办公省通勤时间。"},
-      {"en": "I totally agree.", "zh": "我完全同意。", "tip": "强烈赞同", "exampleEn": "I totally agree with you on that.", "exampleZh": "这点我完全同意。"},
-      {"en": "I see your point, but ...", "zh": "我懂你的意思，但是……", "tip": "高情商礼貌反驳", "exampleEn": "I see your point, but home can be lonely.", "exampleZh": "我懂你的意思，但在家太孤单了。"},
-      {"en": "It depends.", "zh": "看情况吧。", "tip": "万能缓冲句", "exampleEn": "It depends on the team.", "exampleZh": "这得看团队情况。"}
+      {
+        "en": "In my opinion, ...",
+        "zh": "在我看来……",
+        "tip": "或者 Honestly, I think...",
+        "exampleEn": "In my opinion, working from home saves time.",
+        "exampleZh": "我觉得居家办公省通勤时间。"
+      },
+      {
+        "en": "I totally agree.",
+        "zh": "我完全同意。",
+        "tip": "强烈赞同",
+        "exampleEn": "I totally agree with you on that.",
+        "exampleZh": "这点我完全同意。"
+      },
+      {
+        "en": "I see your point, but ...",
+        "zh": "我懂你的意思，但是……",
+        "tip": "高情商礼貌反驳",
+        "exampleEn": "I see your point, but home can be lonely.",
+        "exampleZh": "我懂你的意思，但在家太孤单了。"
+      },
+      {
+        "en": "It depends.",
+        "zh": "看情况吧。",
+        "tip": "万能缓冲句",
+        "exampleEn": "It depends on the team.",
+        "exampleZh": "这得看团队情况。"
+      }
     ]
   },
   {
@@ -385,10 +769,34 @@
     "openingLineEn": "Hey! Long time no see. Are you free this Saturday?",
     "openingLineZh": "嗨！好久不见，这周六有空吗？",
     "chunks": [
-      {"en": "Wanna grab a coffee / bite?", "zh": "要不要一起喝杯咖啡 / 吃口饭？", "tip": "grab a bite = 随便吃点", "exampleEn": "Wanna grab a coffee this Sunday instead?", "exampleZh": "要不改成周日喝咖啡？"},
-      {"en": "Count me in!", "zh": "算我一个！", "tip": "爽快答应神句", "exampleEn": "Hotpot? Count me in!", "exampleZh": "吃火锅？算我一个！"},
-      {"en": "I'm a bit tied up.", "zh": "我有点脱不开身 / 很忙。", "tip": "比 I'm busy 更委婉地道", "exampleEn": "Sorry, I'm tied up on Saturday.", "exampleZh": "不好意思，周六实在抽不开身。"},
-      {"en": "Maybe next time / How about Sunday?", "zh": "要不下次吧 / 周日怎么样？", "tip": "自然给台阶", "exampleEn": "How about next Friday evening?", "exampleZh": "下周五晚上怎么样？"}
+      {
+        "en": "Wanna grab a coffee / bite?",
+        "zh": "要不要一起喝杯咖啡 / 吃口饭？",
+        "tip": "grab a bite = 随便吃点",
+        "exampleEn": "Wanna grab a coffee this Sunday instead?",
+        "exampleZh": "要不改成周日喝咖啡？"
+      },
+      {
+        "en": "Count me in!",
+        "zh": "算我一个！",
+        "tip": "爽快答应神句",
+        "exampleEn": "Hotpot? Count me in!",
+        "exampleZh": "吃火锅？算我一个！"
+      },
+      {
+        "en": "I'm a bit tied up.",
+        "zh": "我有点脱不开身 / 很忙。",
+        "tip": "比 I'm busy 更委婉地道",
+        "exampleEn": "Sorry, I'm tied up on Saturday.",
+        "exampleZh": "不好意思，周六实在抽不开身。"
+      },
+      {
+        "en": "Maybe next time / How about Sunday?",
+        "zh": "要不下次吧 / 周日怎么样？",
+        "tip": "自然给台阶",
+        "exampleEn": "How about next Friday evening?",
+        "exampleZh": "下周五晚上怎么样？"
+      }
     ]
   },
   {
@@ -407,9 +815,27 @@
     "openingLineEn": "Hey! How was your weekend? Did you do anything fun?",
     "openingLineZh": "嗨！周末过得怎么样？干啥好玩的了？",
     "chunks": [
-      {"en": "Yesterday I went to ...", "zh": "昨天我去了……", "tip": "went 是 go 的过去式", "exampleEn": "Yesterday I went to a new park.", "exampleZh": "昨天我去了个新公园。"},
-      {"en": "It was way better than I expected.", "zh": "比我预想的好太多了！", "tip": "way better = 好得多", "exampleEn": "The movie was way better than I expected.", "exampleZh": "那电影比我预期好看多了。"},
-      {"en": "I ended up [doing sth].", "zh": "结果最后我……", "tip": "超高频叙事连接词", "exampleEn": "It rained, so I ended up staying home.", "exampleZh": "下雨了，结果最后我就宅在家了。"}
+      {
+        "en": "Yesterday I went to ...",
+        "zh": "昨天我去了……",
+        "tip": "went 是 go 的过去式",
+        "exampleEn": "Yesterday I went to a new park.",
+        "exampleZh": "昨天我去了个新公园。"
+      },
+      {
+        "en": "It was way better than I expected.",
+        "zh": "比我预想的好太多了！",
+        "tip": "way better = 好得多",
+        "exampleEn": "The movie was way better than I expected.",
+        "exampleZh": "那电影比我预期好看多了。"
+      },
+      {
+        "en": "I ended up [doing sth].",
+        "zh": "结果最后我……",
+        "tip": "超高频叙事连接词",
+        "exampleEn": "It rained, so I ended up staying home.",
+        "exampleZh": "下雨了，结果最后我就宅在家了。"
+      }
     ]
   },
   {
@@ -428,10 +854,34 @@
     "openingLineEn": "Hey! Oh my gosh, I love your jacket! Where did you get it?",
     "openingLineZh": "嗨！天哪，你这件外套好好看！在哪买的？",
     "chunks": [
-      {"en": "I love your [shoes / style / haircut]!", "zh": "我超喜欢你的……！", "tip": "直接夸具体细节最真诚", "exampleEn": "I love your new haircut, it suits you!", "exampleZh": "你的新发型超好看，很适合你！"},
-      {"en": "You did a great job!", "zh": "你做得太棒了！", "tip": "夸同事/朋友成果", "exampleEn": "Congrats! You did a great job.", "exampleZh": "恭喜！你做得太棒了。"},
-      {"en": "Thanks, that means a lot!", "zh": "谢谢，你这么说我太开心了！", "tip": "最高情商接受夸奖句", "exampleEn": "Thanks, that really means a lot to me!", "exampleZh": "谢谢，这话对我意义很大！"},
-      {"en": "You're too kind.", "zh": "你太客气啦。", "tip": "轻松谦虚的回应", "exampleEn": "Haha, you're too kind!", "exampleZh": "哈哈你太会夸人了！"}
+      {
+        "en": "I love your [shoes / style / haircut]!",
+        "zh": "我超喜欢你的……！",
+        "tip": "直接夸具体细节最真诚",
+        "exampleEn": "I love your new haircut, it suits you!",
+        "exampleZh": "你的新发型超好看，很适合你！"
+      },
+      {
+        "en": "You did a great job!",
+        "zh": "你做得太棒了！",
+        "tip": "夸同事/朋友成果",
+        "exampleEn": "Congrats! You did a great job.",
+        "exampleZh": "恭喜！你做得太棒了。"
+      },
+      {
+        "en": "Thanks, that means a lot!",
+        "zh": "谢谢，你这么说我太开心了！",
+        "tip": "最高情商接受夸奖句",
+        "exampleEn": "Thanks, that really means a lot to me!",
+        "exampleZh": "谢谢，这话对我意义很大！"
+      },
+      {
+        "en": "You're too kind.",
+        "zh": "你太客气啦。",
+        "tip": "轻松谦虚的回应",
+        "exampleEn": "Haha, you're too kind!",
+        "exampleZh": "哈哈你太会夸人了！"
+      }
     ]
   },
   {
@@ -450,8 +900,20 @@
     "openingLineEn": "Hey! It's been ages! How's work treating you lately?",
     "openingLineZh": "嗨！好久不见啦！最近工作怎么样？",
     "chunks": [
-      {"en": "I'm working on ... / Today was rough", "zh": "工作与吐槽", "tip": "回顾 Day 15-16", "exampleEn": "I'm working on a big project, kinda exhausted.", "exampleZh": "最近在赶个大项目，有点累。"},
-      {"en": "I ended up ... / Count me in!", "zh": "叙事与邀约", "tip": "回顾 Day 18-19", "exampleEn": "I ended up resting all weekend. Next week? Count me in!", "exampleZh": "结果周末全在休息。下周约？算我一个！"}
+      {
+        "en": "I'm working on ... / Today was rough",
+        "zh": "工作与吐槽",
+        "tip": "回顾 Day 15-16",
+        "exampleEn": "I'm working on a big project, kinda exhausted.",
+        "exampleZh": "最近在赶个大项目，有点累。"
+      },
+      {
+        "en": "I ended up ... / Count me in!",
+        "zh": "叙事与邀约",
+        "tip": "回顾 Day 18-19",
+        "exampleEn": "I ended up resting all weekend. Next week? Count me in!",
+        "exampleZh": "结果周末全在休息。下周约？算我一个！"
+      }
     ]
   },
   {
@@ -470,9 +932,27 @@
     "openingLineEn": "Good afternoon! Welcome to Grand Hotel. Checking in today?",
     "openingLineZh": "下午好！欢迎入住格兰酒店。今天办理入住吗？",
     "chunks": [
-      {"en": "I have a reservation under [Name].", "zh": "我用……的名字订了房。", "tip": "reservation 重音在 va", "exampleEn": "Hi, I have a reservation under Lin.", "exampleZh": "你好，我订了房，名字是 Lin。"},
-      {"en": "Could I get a late checkout?", "zh": "请问可以延迟退房吗？", "tip": "旅行超实用", "exampleEn": "Could I get a late checkout tomorrow?", "exampleZh": "明天可以晚点退房吗？"},
-      {"en": "The Wi-Fi isn't working.", "zh": "Wi-Fi 连不上 / 坏了。", "tip": "同理 The AC isn't working（空调坏了）", "exampleEn": "Sorry, the Wi-Fi in my room isn't working.", "exampleZh": "不好意思，我房间 Wi-Fi 用不了。"}
+      {
+        "en": "I have a reservation under [Name].",
+        "zh": "我用……的名字订了房。",
+        "tip": "reservation 重音在 va",
+        "exampleEn": "Hi, I have a reservation under Lin.",
+        "exampleZh": "你好，我订了房，名字是 Lin。"
+      },
+      {
+        "en": "Could I get a late checkout?",
+        "zh": "请问可以延迟退房吗？",
+        "tip": "旅行超实用",
+        "exampleEn": "Could I get a late checkout tomorrow?",
+        "exampleZh": "明天可以晚点退房吗？"
+      },
+      {
+        "en": "The Wi-Fi isn't working.",
+        "zh": "Wi-Fi 连不上 / 坏了。",
+        "tip": "同理 The AC isn't working（空调坏了）",
+        "exampleEn": "Sorry, the Wi-Fi in my room isn't working.",
+        "exampleZh": "不好意思，我房间 Wi-Fi 用不了。"
+      }
     ]
   },
   {
@@ -491,9 +971,27 @@
     "openingLineEn": "Passport please. What's the purpose of your visit?",
     "openingLineZh": "请出示护照。您此行的目的是什么？",
     "chunks": [
-      {"en": "I'm here for travel / vacation.", "zh": "我是来旅游度假的。", "tip": "出差说 for business", "exampleEn": "I'm here for vacation.", "exampleZh": "我是来度假的。"},
-      {"en": "I'm staying for a week.", "zh": "我打算待一周。", "tip": "for + 时间段", "exampleEn": "I'm staying for five days.", "exampleZh": "我待五天。"},
-      {"en": "Could you drop me off here?", "zh": "麻烦在这儿让我下车就行。", "tip": "drop off 放某人下车", "exampleEn": "Right by the corner—could you drop me off here?", "exampleZh": "就在拐角那儿，能放我下车吗？"}
+      {
+        "en": "I'm here for travel / vacation.",
+        "zh": "我是来旅游度假的。",
+        "tip": "出差说 for business",
+        "exampleEn": "I'm here for vacation.",
+        "exampleZh": "我是来度假的。"
+      },
+      {
+        "en": "I'm staying for a week.",
+        "zh": "我打算待一周。",
+        "tip": "for + 时间段",
+        "exampleEn": "I'm staying for five days.",
+        "exampleZh": "我待五天。"
+      },
+      {
+        "en": "Could you drop me off here?",
+        "zh": "麻烦在这儿让我下车就行。",
+        "tip": "drop off 放某人下车",
+        "exampleEn": "Right by the corner—could you drop me off here?",
+        "exampleZh": "就在拐角那儿，能放我下车吗？"
+      }
     ]
   },
   {
@@ -512,10 +1010,34 @@
     "openingLineEn": "Hi! How can I help you today? Not feeling well?",
     "openingLineZh": "你好！今天有什么能帮你的？不舒服吗？",
     "chunks": [
-      {"en": "I'm not feeling well.", "zh": "我感觉不太舒服。", "tip": "万能开场", "exampleEn": "Hi, I'm not feeling well today.", "exampleZh": "你好，我今天不太舒服。"},
-      {"en": "I have a headache / sore throat.", "zh": "我头疼 / 喉咙痛。", "tip": "发烧说 a fever，咳嗽说 a cough", "exampleEn": "I have a bad headache and a fever.", "exampleZh": "我头很痛，还有点发烧。"},
-      {"en": "Do you have something for a cold?", "zh": "有治感冒的药吗？", "tip": "买非处方药万能句", "exampleEn": "Do you have something for a cold?", "exampleZh": "你们有感冒药吗？"},
-      {"en": "How often should I take this?", "zh": "这个药多久吃一次？", "tip": "问用法用量", "exampleEn": "Thanks! How often should I take this?", "exampleZh": "谢谢，这药一天吃几次？"}
+      {
+        "en": "I'm not feeling well.",
+        "zh": "我感觉不太舒服。",
+        "tip": "万能开场",
+        "exampleEn": "Hi, I'm not feeling well today.",
+        "exampleZh": "你好，我今天不太舒服。"
+      },
+      {
+        "en": "I have a headache / sore throat.",
+        "zh": "我头疼 / 喉咙痛。",
+        "tip": "发烧说 a fever，咳嗽说 a cough",
+        "exampleEn": "I have a bad headache and a fever.",
+        "exampleZh": "我头很痛，还有点发烧。"
+      },
+      {
+        "en": "Do you have something for a cold?",
+        "zh": "有治感冒的药吗？",
+        "tip": "买非处方药万能句",
+        "exampleEn": "Do you have something for a cold?",
+        "exampleZh": "你们有感冒药吗？"
+      },
+      {
+        "en": "How often should I take this?",
+        "zh": "这个药多久吃一次？",
+        "tip": "问用法用量",
+        "exampleEn": "Thanks! How often should I take this?",
+        "exampleZh": "谢谢，这药一天吃几次？"
+      }
     ]
   },
   {
@@ -534,9 +1056,27 @@
     "openingLineEn": "My phone battery is already at 10%! What app drains your battery the most?",
     "openingLineZh": "我手机电量只剩 10% 了！哪个 App 最费你电？",
     "chunks": [
-      {"en": "I'm addicted to [app].", "zh": "我对……上瘾了 / 停不下来。", "tip": "addicted 读 /əˈdɪktɪd/", "exampleEn": "I'm kinda addicted to short videos.", "exampleZh": "我刷短视频有点停不下来。"},
-      {"en": "My battery is dying.", "zh": "我手机快没电了。", "tip": "比 low battery 更生动", "exampleEn": "Hold on, my battery is dying!", "exampleZh": "等等，我手机快关机了！"},
-      {"en": "Have you tried [tool]?", "zh": "你试过……吗？", "tip": "分享好工具", "exampleEn": "Have you tried using AI to practice English?", "exampleZh": "你试过用 AI 练英语吗？"}
+      {
+        "en": "I'm addicted to [app].",
+        "zh": "我对……上瘾了 / 停不下来。",
+        "tip": "addicted 读 /əˈdɪktɪd/",
+        "exampleEn": "I'm kinda addicted to short videos.",
+        "exampleZh": "我刷短视频有点停不下来。"
+      },
+      {
+        "en": "My battery is dying.",
+        "zh": "我手机快没电了。",
+        "tip": "比 low battery 更生动",
+        "exampleEn": "Hold on, my battery is dying!",
+        "exampleZh": "等等，我手机快关机了！"
+      },
+      {
+        "en": "Have you tried [tool]?",
+        "zh": "你试过……吗？",
+        "tip": "分享好工具",
+        "exampleEn": "Have you tried using AI to practice English?",
+        "exampleZh": "你试过用 AI 练英语吗？"
+      }
     ]
   },
   {
@@ -555,9 +1095,27 @@
     "openingLineEn": "If you could fly anywhere next month, where would you go?",
     "openingLineZh": "如果下个月能随便飞去任何地方，你想去哪？",
     "chunks": [
-      {"en": "It's on my bucket list.", "zh": "它在我的愿望清单上。", "tip": "bucket list 人生必做清单", "exampleEn": "Japan is definitely on my bucket list.", "exampleZh": "日本绝对在我的人生清单上。"},
-      {"en": "The vibe there is amazing.", "zh": "那里的氛围感太棒了。", "tip": "vibe 氛围/感觉，年轻人高频词", "exampleEn": "I heard the vibe in Chiang Mai is super chill.", "exampleZh": "听说清迈的氛围特别松弛。"},
-      {"en": "I prefer chill trips over busy ones.", "zh": "比起特种兵赶行程，我更爱慢节奏旅行。", "tip": "prefer A over B", "exampleEn": "I prefer chill trips—just good food and walking.", "exampleZh": "我喜欢慢悠悠逛吃。"}
+      {
+        "en": "It's on my bucket list.",
+        "zh": "它在我的愿望清单上。",
+        "tip": "bucket list 人生必做清单",
+        "exampleEn": "Japan is definitely on my bucket list.",
+        "exampleZh": "日本绝对在我的人生清单上。"
+      },
+      {
+        "en": "The vibe there is amazing.",
+        "zh": "那里的氛围感太棒了。",
+        "tip": "vibe 氛围/感觉，年轻人高频词",
+        "exampleEn": "I heard the vibe in Chiang Mai is super chill.",
+        "exampleZh": "听说清迈的氛围特别松弛。"
+      },
+      {
+        "en": "I prefer chill trips over busy ones.",
+        "zh": "比起特种兵赶行程，我更爱慢节奏旅行。",
+        "tip": "prefer A over B",
+        "exampleEn": "I prefer chill trips—just good food and walking.",
+        "exampleZh": "我喜欢慢悠悠逛吃。"
+      }
     ]
   },
   {
@@ -576,10 +1134,34 @@
     "openingLineEn": "Hey! You made it! Everything okay?",
     "openingLineZh": "嗨！你终于来啦！路上没事吧？",
     "chunks": [
-      {"en": "My bad, I'm running late.", "zh": "我的锅，我迟到了。", "tip": "熟人之间最自然的道歉", "exampleEn": "So sorry, my bad! Traffic was crazy.", "exampleZh": "太抱歉了我的锅，堵车堵疯了。"},
-      {"en": "Sorry to keep you waiting.", "zh": "不好意思让你久等了。", "tip": "礼貌又真诚", "exampleEn": "Sorry to keep you waiting so long.", "exampleZh": "不好意思让你等这么久。"},
-      {"en": "No worries at all!", "zh": "完全没事，别在意！", "tip": "回应别人道歉的万能句", "exampleEn": "No worries at all, I just got here too.", "exampleZh": "完全没事，我也刚到。"},
-      {"en": "Let me make it up to you.", "zh": "让我补偿你一下（比如请喝一杯）。", "tip": "高情商补救", "exampleEn": "Drinks are on me—let me make it up to you!", "exampleZh": "今天饮料我请，算我赔罪！"}
+      {
+        "en": "My bad, I'm running late.",
+        "zh": "我的锅，我迟到了。",
+        "tip": "熟人之间最自然的道歉",
+        "exampleEn": "So sorry, my bad! Traffic was crazy.",
+        "exampleZh": "太抱歉了我的锅，堵车堵疯了。"
+      },
+      {
+        "en": "Sorry to keep you waiting.",
+        "zh": "不好意思让你久等了。",
+        "tip": "礼貌又真诚",
+        "exampleEn": "Sorry to keep you waiting so long.",
+        "exampleZh": "不好意思让你等这么久。"
+      },
+      {
+        "en": "No worries at all!",
+        "zh": "完全没事，别在意！",
+        "tip": "回应别人道歉的万能句",
+        "exampleEn": "No worries at all, I just got here too.",
+        "exampleZh": "完全没事，我也刚到。"
+      },
+      {
+        "en": "Let me make it up to you.",
+        "zh": "让我补偿你一下（比如请喝一杯）。",
+        "tip": "高情商补救",
+        "exampleEn": "Drinks are on me—let me make it up to you!",
+        "exampleZh": "今天饮料我请，算我赔罪！"
+      }
     ]
   },
   {
@@ -598,8 +1180,20 @@
     "openingLineEn": "Hey! How's the trip going so far? Everything smooth with the hotel?",
     "openingLineZh": "嗨！这趟旅行目前怎么样？酒店那边都顺利吗？",
     "chunks": [
-      {"en": "It's on my bucket list / The vibe is...", "zh": "旅行感受", "tip": "回顾 Day 26", "exampleEn": "It's awesome, the vibe here is super chill.", "exampleZh": "超棒，这儿氛围特别舒服。"},
-      {"en": "My bad / Let me make it up to you", "zh": "社交补救", "tip": "回顾 Day 27", "exampleEn": "My bad I'm late, coffee is on me!", "exampleZh": "不好意思迟到了，咖啡我请！"}
+      {
+        "en": "It's on my bucket list / The vibe is...",
+        "zh": "旅行感受",
+        "tip": "回顾 Day 26",
+        "exampleEn": "It's awesome, the vibe here is super chill.",
+        "exampleZh": "超棒，这儿氛围特别舒服。"
+      },
+      {
+        "en": "My bad / Let me make it up to you",
+        "zh": "社交补救",
+        "tip": "回顾 Day 27",
+        "exampleEn": "My bad I'm late, coffee is on me!",
+        "exampleZh": "不好意思迟到了，咖啡我请！"
+      }
     ]
   },
   {
@@ -618,10 +1212,34 @@
     "openingLineEn": "Tell me a funny or memorable story that happened to you recently!",
     "openingLineZh": "给我讲一件你最近遇到的好玩或难忘的小事吧！",
     "chunks": [
-      {"en": "So basically, ...", "zh": "简单来说就是……", "tip": "讲故事开场神器", "exampleEn": "So basically, I got on the wrong train.", "exampleZh": "简单来说，我坐错火车了。"},
-      {"en": "At first, I thought ...", "zh": "一开始我以为……", "tip": "铺垫转折", "exampleEn": "At first, I thought I was totally lost.", "exampleZh": "一开始我以为我彻底迷路了。"},
-      {"en": "Then all of a sudden, ...", "zh": "然后突然之间……", "tip": "制造高潮", "exampleEn": "Then all of a sudden, it started pouring rain.", "exampleZh": "然后突然就下起倾盆大雨。"},
-      {"en": "Long story short, ...", "zh": "长话短说，最后……", "tip": "优雅收尾", "exampleEn": "Long story short, I made a great new friend!", "exampleZh": "长话短说，最后我还交了个好朋友！"}
+      {
+        "en": "So basically, ...",
+        "zh": "简单来说就是……",
+        "tip": "讲故事开场神器",
+        "exampleEn": "So basically, I got on the wrong train.",
+        "exampleZh": "简单来说，我坐错火车了。"
+      },
+      {
+        "en": "At first, I thought ...",
+        "zh": "一开始我以为……",
+        "tip": "铺垫转折",
+        "exampleEn": "At first, I thought I was totally lost.",
+        "exampleZh": "一开始我以为我彻底迷路了。"
+      },
+      {
+        "en": "Then all of a sudden, ...",
+        "zh": "然后突然之间……",
+        "tip": "制造高潮",
+        "exampleEn": "Then all of a sudden, it started pouring rain.",
+        "exampleZh": "然后突然就下起倾盆大雨。"
+      },
+      {
+        "en": "Long story short, ...",
+        "zh": "长话短说，最后……",
+        "tip": "优雅收尾",
+        "exampleEn": "Long story short, I made a great new friend!",
+        "exampleZh": "长话短说，最后我还交了个好朋友！"
+      }
     ]
   },
   {
@@ -640,8 +1258,20 @@
     "openingLineEn": "Hey! Mind if I sit here? I'm Sam—love the vibe of this cafe. Do you come here often?",
     "openingLineZh": "嗨！介意我坐这儿吗？我叫 Sam，超喜欢这家咖啡馆的氛围。你常来吗？",
     "chunks": [
-      {"en": "Sure, go ahead!", "zh": "当然，请坐！", "tip": "自然开启对话", "exampleEn": "Sure, go ahead! Yeah, I love their iced latte.", "exampleZh": "请坐！对，我超爱他们家冰拿铁。"},
-      {"en": "Let's stay in touch!", "zh": "咱们保持联系！", "tip": "结业交换联系方式", "exampleEn": "It was great chatting! Let's stay in touch.", "exampleZh": "聊得太开心了！保持联系！"}
+      {
+        "en": "Sure, go ahead!",
+        "zh": "当然，请坐！",
+        "tip": "自然开启对话",
+        "exampleEn": "Sure, go ahead! Yeah, I love their iced latte.",
+        "exampleZh": "请坐！对，我超爱他们家冰拿铁。"
+      },
+      {
+        "en": "Let's stay in touch!",
+        "zh": "咱们保持联系！",
+        "tip": "结业交换联系方式",
+        "exampleEn": "It was great chatting! Let's stay in touch.",
+        "exampleZh": "聊得太开心了！保持联系！"
+      }
     ]
   }
 ]

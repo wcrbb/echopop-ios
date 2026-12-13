@@ -356,19 +356,12 @@ class CourseCatalog {
                 ))
             .toList();
 
-        // Build Dialogue 1 (Core Scenario Dialogue) & Dialogue 2 (Snowball Variation Dialogue)
+        // Build Dialogue 1 (Clean progressive dialogue from curated sentences — NEVER inject long legacy chat opening!)
         final dlg1Lines = <DialogueLine>[
-          if (l.openingLineEn.isNotEmpty)
-            DialogueLine(
-              speaker: 'A',
-              speakerName: 'Emma',
-              en: l.openingLineEn,
-              zh: l.openingLineZh,
-            ),
           for (int i = 0; i < st.sentences.length; i++)
             DialogueLine(
-              speaker: i.isEven ? 'B' : 'A',
-              speakerName: i.isEven ? 'You' : 'Emma',
+              speaker: i.isEven ? 'A' : 'B',
+              speakerName: i.isEven ? 'Emma' : 'You',
               en: st.sentences[i].en,
               zh: st.sentences[i].zh,
             ),
@@ -479,7 +472,10 @@ class CourseCatalog {
                 StageWord(word: 'help', phonetic: '/help/', zh: 'n./v. 帮忙，帮助', distractors: ['hope', 'keep', 'step']),
                 StageWord(word: 'water', phonetic: '/ˈwɔːtər/', zh: 'n. 水', distractors: ['waiter', 'winter', 'letter']),
                 StageWord(word: 'please', phonetic: '/pliːz/', zh: 'excl. 请，麻烦了', distractors: ['place', 'piece', 'peace']),
+                StageWord(word: 'wait', phonetic: '/weɪt/', zh: 'v. 等待', distractors: ['want', 'walk', 'warm']),
                 StageWord(word: 'minute', phonetic: '/ˈmɪnɪt/', zh: 'n. 分钟；一会儿', distractors: ['month', 'morning', 'market']),
+                StageWord(word: 'sure', phonetic: '/ʃʊr/', zh: 'adv. 当然，没问题', distractors: ['soon', 'some', 'same']),
+                StageWord(word: 'time', phonetic: '/taɪm/', zh: 'n. 时间', distractors: ['team', 'item', 'name']),
               ],
               patterns: [
                 PatternItem(
@@ -509,10 +505,13 @@ class CourseCatalog {
               legacyDay: 2,
               words: [
                 StageWord(word: 'sorry', phonetic: '/ˈsɑːri/', zh: 'adj. 不好意思，抱歉', distractors: ['story', 'worry', 'hurry']),
+                StageWord(word: 'could', phonetic: '/kʊd/', zh: 'aux. 能，可以（礼貌）', distractors: ['cold', 'good', 'should']),
                 StageWord(word: 'speak', phonetic: '/spiːk/', zh: 'v. 说，讲', distractors: ['sleep', 'spend', 'sweet']),
                 StageWord(word: 'slowly', phonetic: '/ˈsloʊli/', zh: 'adv. 慢一点地', distractors: ['early', 'only', 'really']),
                 StageWord(word: 'again', phonetic: '/əˈɡen/', zh: 'adv. 再一次', distractors: ['agree', 'alone', 'ahead']),
                 StageWord(word: 'mean', phonetic: '/miːn/', zh: 'v. 意思是', distractors: ['main', 'mine', 'moon']),
+                StageWord(word: 'receipt', phonetic: '/rɪˈsiːt/', zh: 'n. 小票，收据', distractors: ['repeat', 'recipe', 'return']),
+                StageWord(word: 'bag', phonetic: '/bæɡ/', zh: 'n. 袋子，包', distractors: ['big', 'bus', 'buy']),
               ],
               patterns: [
                 PatternItem(
@@ -568,6 +567,10 @@ class CourseCatalog {
                 StageWord(word: 'although', phonetic: '/ɔːlˈðoʊ/', zh: 'conj. 虽然，尽管', distractors: ['already', 'almost', 'always']),
                 StageWord(word: 'quiet', phonetic: '/ˈkwaɪət/', zh: 'adj. 安静的', distractors: ['quick', 'quite', 'queue']),
                 StageWord(word: 'pricey', phonetic: '/ˈpraɪsi/', zh: 'adj. 有点贵的', distractors: ['pretty', 'private', 'polite']),
+                StageWord(word: 'place', phonetic: '/pleɪs/', zh: 'n. 地方，店铺', distractors: ['please', 'plate', 'plane']),
+                StageWord(word: 'often', phonetic: '/ˈɔːfn/', zh: 'adv. 经常，时常', distractors: ['open', 'other', 'offer']),
+                StageWord(word: 'menu', phonetic: '/ˈmenjuː/', zh: 'n. 菜单', distractors: ['many', 'money', 'minute']),
+                StageWord(word: 'worth', phonetic: '/wɜːrθ/', zh: 'adj. 值得的', distractors: ['work', 'world', 'word']),
               ],
               patterns: [
                 PatternItem(
@@ -620,9 +623,13 @@ class CourseCatalog {
               legacyDay: 31,
               words: [
                 StageWord(word: 'rent', phonetic: '/rent/', zh: 'n./v. 房租；租用', distractors: ['rest', 'rate', 'road']),
+                StageWord(word: 'monthly', phonetic: '/ˈmʌnθli/', zh: 'adj. 每月的', distractors: ['morning', 'monday', 'money']),
                 StageWord(word: 'include', phonetic: '/ɪnˈkluːd/', zh: 'v. 包含，包括', distractors: ['inside', 'invite', 'improve']),
+                StageWord(word: 'internet', phonetic: '/ˈɪntərnet/', zh: 'n. 网络，宽带', distractors: ['interest', 'inside', 'instead']),
                 StageWord(word: 'deposit', phonetic: '/dɪˈpɑːzɪt/', zh: 'n. 押金；定金', distractors: ['delivery', 'discount', 'decision']),
                 StageWord(word: 'lease', phonetic: '/liːs/', zh: 'n. 租约，租期', distractors: ['leave', 'least', 'light']),
+                StageWord(word: 'security', phonetic: '/sɪˈkjʊrəti/', zh: 'n. 安全；保证金', distractors: ['second', 'service', 'section']),
+                StageWord(word: 'year', phonetic: '/jɪr/', zh: 'n. 年', distractors: ['near', 'hear', 'here']),
               ],
               patterns: [
                 PatternItem(
@@ -653,9 +660,13 @@ class CourseCatalog {
               legacyDay: 42,
               words: [
                 StageWord(word: 'fever', phonetic: '/ˈfiːvər/', zh: 'n. 发烧', distractors: ['favor', 'flavor', 'river']),
+                StageWord(word: 'sore', phonetic: '/sɔːr/', zh: 'adj. 痛的，酸痛的', distractors: ['sure', 'more', 'store']),
                 StageWord(word: 'throat', phonetic: '/θroʊt/', zh: 'n. 喉咙，嗓子', distractors: ['throw', 'three', 'coat']),
                 StageWord(word: 'medicine', phonetic: '/ˈmedɪsn/', zh: 'n. 药，药物', distractors: ['machine', 'message', 'morning']),
                 StageWord(word: 'allergy', phonetic: '/ˈælərdʒi/', zh: 'n. 过敏', distractors: ['energy', 'agency', 'average']),
+                StageWord(word: 'drug', phonetic: '/drʌɡ/', zh: 'n. 药品，药物', distractors: ['drop', 'drink', 'drive']),
+                StageWord(word: 'try', phonetic: '/traɪ/', zh: 'v. 尝试，试试', distractors: ['dry', 'fly', 'cry']),
+                StageWord(word: 'take', phonetic: '/teɪk/', zh: 'v. 服用（药）；拿', distractors: ['make', 'talk', 'cake']),
               ],
               patterns: [
                 PatternItem(
@@ -710,6 +721,10 @@ class CourseCatalog {
                 StageWord(word: 'fresh', phonetic: '/freʃ/', zh: 'adj. 新鲜的', distractors: ['flash', 'first', 'free']),
                 StageWord(word: 'orange', phonetic: '/ˈɔːrɪndʒ/', zh: 'n. 橙子', distractors: ['onion', 'order', 'olive']),
                 StageWord(word: 'receipt', phonetic: '/rɪˈsiːt/', zh: 'n. 收据，小票', distractors: ['recipe', 'repeat', 'return']),
+                StageWord(word: 'find', phonetic: '/faɪnd/', zh: 'v. 找到', distractors: ['fine', 'five', 'kind']),
+                StageWord(word: 'card', phonetic: '/kɑːrd/', zh: 'n. 银行卡', distractors: ['car', 'care', 'cart']),
+                StageWord(word: 'checkout', phonetic: '/ˈtʃekaʊt/', zh: 'n. 收银台，结账处', distractors: ['check', 'outside', 'change']),
+                StageWord(word: 'fruit', phonetic: '/fruːt/', zh: 'n. 水果', distractors: ['food', 'front', 'first']),
               ],
               patterns: [
                 PatternItem(
@@ -765,6 +780,10 @@ class CourseCatalog {
                 StageWord(word: 'plan', phonetic: '/plæn/', zh: 'n./v. 计划，安排', distractors: ['play', 'place', 'plant']),
                 StageWord(word: 'relax', phonetic: '/rɪˈlæks/', zh: 'v. 放松，休息', distractors: ['reach', 'ready', 'reply']),
                 StageWord(word: 'join', phonetic: '/dʒɔɪn/', zh: 'v. 加入，一起去', distractors: ['jump', 'joke', 'just']),
+                StageWord(word: 'fun', phonetic: '/fʌn/', zh: 'adj./n. 有趣的；乐趣', distractors: ['run', 'sun', 'fan']),
+                StageWord(word: 'home', phonetic: '/hoʊm/', zh: 'n. 家', distractors: ['hope', 'hold', 'hour']),
+                StageWord(word: 'hiking', phonetic: '/ˈhaɪkɪŋ/', zh: 'n. 徒步旅行', distractors: ['biking', 'liking', 'making']),
+                StageWord(word: 'about', phonetic: '/əˈbaʊt/', zh: 'prep. 关于（How about 你呢）', distractors: ['above', 'around', 'again']),
               ],
               patterns: [
                 PatternItem(
@@ -816,9 +835,13 @@ class CourseCatalog {
               legacyDay: 10,
               words: [
                 StageWord(word: 'purpose', phonetic: '/ˈpɜːrpəs/', zh: 'n. 目的', distractors: ['person', 'pocket', 'passport']),
+                StageWord(word: 'visit', phonetic: '/ˈvɪzɪt/', zh: 'n./v. 访问，到访', distractors: ['visa', 'view', 'voice']),
                 StageWord(word: 'vacation', phonetic: '/veɪˈkeɪʃn/', zh: 'n. 度假，假期', distractors: ['station', 'question', 'location']),
                 StageWord(word: 'stay', phonetic: '/steɪ/', zh: 'v./n. 停留，入住', distractors: ['stop', 'step', 'star']),
                 StageWord(word: 'hotel', phonetic: '/hoʊˈtel/', zh: 'n. 酒店', distractors: ['hostel', 'house', 'hospital']),
+                StageWord(word: 'seven', phonetic: '/ˈsevn/', zh: 'num. 七', distractors: ['six', 'second', 'several']),
+                StageWord(word: 'days', phonetic: '/deɪz/', zh: 'n. 天（复数）', distractors: ['ways', 'pays', 'says']),
+                StageWord(word: 'downtown', phonetic: '/ˌdaʊnˈtaʊn/', zh: 'adv./n. 市中心', distractors: ['down', 'town', 'outside']),
               ],
               patterns: [
                 PatternItem(
@@ -871,9 +894,13 @@ class CourseCatalog {
               legacyDay: 112,
               words: [
                 StageWord(word: 'update', phonetic: '/ʌpˈdeɪt/', zh: 'n./v. 最新进展；更新', distractors: ['upload', 'urgent', 'useful']),
+                StageWord(word: 'project', phonetic: '/ˈprɑːdʒekt/', zh: 'n. 项目', distractors: ['product', 'process', 'problem']),
                 StageWord(word: 'schedule', phonetic: '/ˈskedʒuːl/', zh: 'n. 日程，排期进度', distractors: ['school', 'season', 'second']),
                 StageWord(word: 'deadline', phonetic: '/ˈdedlaɪn/', zh: 'n. 截止时间', distractors: ['headline', 'guideline', 'decision']),
                 StageWord(word: 'confirm', phonetic: '/kənˈfɜːrm/', zh: 'v. 确认', distractors: ['connect', 'compare', 'complete']),
+                StageWord(word: 'quick', phonetic: '/kwɪk/', zh: 'adj. 快速的，简短的', distractors: ['quiet', 'quite', 'queue']),
+                StageWord(word: 'share', phonetic: '/ʃer/', zh: 'v. 分享，同步', distractors: ['show', 'short', 'sure']),
+                StageWord(word: 'Friday', phonetic: '/ˈfraɪdeɪ/', zh: 'n. 星期五', distractors: ['Monday', 'Sunday', 'today']),
               ],
               patterns: [
                 PatternItem(
@@ -927,6 +954,10 @@ class CourseCatalog {
                 StageWord(word: 'focus', phonetic: '/ˈfoʊkəs/', zh: 'v./n. 专注于；重心', distractors: ['follow', 'future', 'figure']),
                 StageWord(word: 'solve', phonetic: '/sɑːlv/', zh: 'v. 解决', distractors: ['serve', 'save', 'share']),
                 StageWord(word: 'role', phonetic: '/roʊl/', zh: 'n. 岗位，职责角色', distractors: ['rule', 'road', 'room']),
+                StageWord(word: 'welcome', phonetic: '/ˈwelkəm/', zh: 'excl. 欢迎', distractors: ['well', 'week', 'work']),
+                StageWord(word: 'yourself', phonetic: '/jʊrˈself/', zh: 'pron. 你自己', distractors: ['myself', 'yours', 'yellow']),
+                StageWord(word: 'user', phonetic: '/ˈjuːzər/', zh: 'n. 用户', distractors: ['use', 'usual', 'useful']),
+                StageWord(word: 'problem', phonetic: '/ˈprɑːbləm/', zh: 'n. 问题，难题', distractors: ['project', 'product', 'program']),
               ],
               patterns: [
                 PatternItem(
@@ -977,9 +1008,13 @@ class CourseCatalog {
               legacyDay: 25,
               words: [
                 StageWord(word: 'happen', phonetic: '/ˈhæpən/', zh: 'v. 碰巧；发生', distractors: ['happy', 'handle', 'hurry']),
+                StageWord(word: 'know', phonetic: '/noʊ/', zh: 'v. 知道', distractors: ['now', 'new', 'no']),
                 StageWord(word: 'restroom', phonetic: '/ˈrestruːm/', zh: 'n. 洗手间', distractors: ['bedroom', 'classroom', 'restaurant']),
                 StageWord(word: 'close', phonetic: '/kloʊz/', zh: 'v. 关门，打烊', distractors: ['clean', 'clear', 'clock']),
                 StageWord(word: 'nearby', phonetic: '/ˌnɪrˈbaɪ/', zh: 'adv./adj. 在附近', distractors: ['nearly', 'nobody', 'normal']),
+                StageWord(word: 'around', phonetic: '/əˈraʊnd/', zh: 'prep. 在周围，拐过', distractors: ['about', 'along', 'across']),
+                StageWord(word: 'corner', phonetic: '/ˈkɔːrnər/', zh: 'n. 拐角，角落', distractors: ['center', 'color', 'coffee']),
+                StageWord(word: 'right', phonetic: '/raɪt/', zh: 'n./adj. 右边；正确的', distractors: ['left', 'light', 'night']),
               ],
               patterns: [
                 PatternItem(
@@ -1033,6 +1068,10 @@ class CourseCatalog {
                 StageWord(word: 'bite', phonetic: '/baɪt/', zh: 'n. 吃一口，便餐', distractors: ['bike', 'bill', 'boat']),
                 StageWord(word: 'head', phonetic: '/hed/', zh: 'v. 前往，出发走人', distractors: ['hear', 'hold', 'hand']),
                 StageWord(word: 'soon', phonetic: '/suːn/', zh: 'adv. 很快，马上', distractors: ['some', 'same', 'sure']),
+                StageWord(word: 'wanna', phonetic: '/ˈwɑːnə/', zh: '想要（want to 口语缩读）', distractors: ['gonna', 'gotta', 'water']),
+                StageWord(word: 'gotta', phonetic: '/ˈɡɑːtə/', zh: '不得不（got to 口语缩读）', distractors: ['wanna', 'gonna', 'good']),
+                StageWord(word: 'before', phonetic: '/bɪˈfɔːr/', zh: 'prep./conj. 在……之前', distractors: ['behind', 'between', 'because']),
+                StageWord(word: 'love', phonetic: '/lʌv/', zh: 'v. 很喜欢，乐意', distractors: ['live', 'leave', 'look']),
               ],
               patterns: [
                 PatternItem(

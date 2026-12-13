@@ -535,6 +535,7 @@ class _SpeakEasyAppState extends State<SpeakEasyApp> {
                       ),
                       ReinforceTab(
                         activeBook: _activeBook,
+                        activeLesson: _activePracticeLesson,
                         legacyLessons: _legacyLessons,
                         phraseCards: _phraseCards,
                         mistakes: _mistakes,
@@ -542,6 +543,9 @@ class _SpeakEasyAppState extends State<SpeakEasyApp> {
                         storage: _storage,
                         voice: _voice,
                         dictionary: _dictionary,
+                        onSelectLesson: (lesson) {
+                          setState(() => _activePracticeLesson = lesson);
+                        },
                         onDataChanged: _refreshLocalData,
                       ),
                     ],

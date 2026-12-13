@@ -22,6 +22,7 @@ import 'stage_player_screen.dart';
 ///   3) ⚡ 老外突袭 · 5 秒快问快答（盲听街头搭话 -> 5 秒内条件反射接话）
 class ReinforceTab extends StatefulWidget {
   final CourseBook activeBook;
+  final CourseLesson? activeLesson;
   final List<Lesson> legacyLessons;
   final List<PhraseCard> phraseCards;
   final List<MistakeItem> mistakes;
@@ -29,11 +30,13 @@ class ReinforceTab extends StatefulWidget {
   final StorageService storage;
   final VoiceService voice;
   final DictionaryService dictionary;
+  final void Function(CourseLesson lesson) onSelectLesson;
   final VoidCallback onDataChanged;
 
   const ReinforceTab({
     super.key,
     required this.activeBook,
+    required this.activeLesson,
     required this.legacyLessons,
     required this.phraseCards,
     required this.mistakes,
@@ -41,6 +44,7 @@ class ReinforceTab extends StatefulWidget {
     required this.storage,
     required this.voice,
     required this.dictionary,
+    required this.onSelectLesson,
     required this.onDataChanged,
   });
 
@@ -49,6 +53,180 @@ class ReinforceTab extends StatefulWidget {
 }
 
 class _ReinforceTabState extends State<ReinforceTab> {
+  CourseLesson get _lesson =>
+      widget.activeLesson ?? widget.activeBook.allLessons.first;
+
+  /// Collects words prioritizing TODAY'S active lesson (+ AI-appended words)
+  /// and previously studied lessons in this book — never dumping unlearned future words!
+  List<StageWord> _collectActiveAndLearnedWords() {
+    final seen = <String>{};
+    final result = <StageWord>[];
+    void addWord(StageWord w) {
+      final key = w.word.trim().toLowerCase();
+      if (key.isNotEmpty && seen.add(key)) {
+        result.add(w);
+      }
+    }
+
+    // 1. Today's active lesson words first!
+    for (final w in [
+      ..._lesson.words,
+      ...widget.storage.getExtraWordsForLesson(_lesson.id),
+    ]) {
+      addWord(w);
+    }
+
+    // 2. Earlier lessons up to today's lesson (snowball pool)
+    final all = widget.activeBook.allLessons;
+    final curIdx = all.indexWhere((l) => l.id == _lesson.id);
+    final limit = curIdx >= 0 ? curIdx : 0;
+    for (int i = limit - 1; i >= 0 && result.length < 48; i--) {
+      final l = all[i];
+      for (final w in [
+        ...l.words,
+        ...widget.storage.getExtraWordsForLesson(l.id),
+      ]) {
+        addWord(w);
+      }
+    }
+
+    // 3. Fallback if lesson has < 6 words (e.g. custom mini lesson): top up from next lesson
+    if (result.length < 6) {
+      for (final l in all) {
+        for (final w in l.words) {
+          addWord(w);
+          if (result.length >= 12) break;
+        }
+        if (result.length >= 12) break;
+      }
+    }
+    return result;
+  }
+
+  List<MiniDramaScript> _buildSyncedMiniDramas() {
+    final scripts = <MiniDramaScript>[];
+    final dlgs = [
+      ..._lesson.dialogues,
+      ...widget.storage.getExtraDialoguesForLesson(_lesson.id),
+    ];
+    for (int i = 0; i < dlgs.length; i++) {
+      final d = dlgs[i];
+      if (d.lines.length < 2) continue;
+      final roleA = d.lines.first.speakerName;
+      final roleB = d.lines
+          .firstWhere((e) => e.speaker != d.lines.first.speaker,
+              orElse: () => d.lines.last)
+          .speakerName;
+      scripts.add(MiniDramaScript(
+        id: 'sync_${_lesson.id}_$i',
+        title: '今日配套 · ${d.title}',
+        tagZh: '同步自「${_lesson.title}」',
+        emoji: '🎯',
+        roleA: roleA,
+        roleB: roleB,
+        lines: d.lines,
+      ));
+    }
+    scripts.addAll(CourseCatalog.miniDramas);
+    return scripts;
+  }
+
+  List<QuickReplyChallenge> _buildSyncedQuickReplies() {
+    final challenges = <QuickReplyChallenge>[];
+    final all = widget.activeBook.allLessons;
+    final curIdx = all.indexWhere((l) => l.id == _lesson.id);
+    final sourceLessons = <CourseLesson>[
+      _lesson,
+      if (curIdx > 0) all[curIdx - 1],
+      if (curIdx > 1) all[curIdx - 2],
+    ];
+    final allReplyPool = <String>[];
+    for (final l in sourceLessons) {
+      for (final d in [...l.dialogues, ...widget.storage.getExtraDialoguesForLesson(l.id)]) {
+        for (final line in d.lines) {
+          if (!allReplyPool.contains(line.en)) allReplyPool.add(line.en);
+        }
+      }
+    }
+    const fallbackWrongs = [
+      'No, yesterday is blue.',
+      'Turn left at the book.',
+      'Yes, I am a table.',
+    ];
+
+    for (final l in sourceLessons) {
+      final dlgs = [
+        ...l.dialogues,
+        ...widget.storage.getExtraDialoguesForLesson(l.id),
+      ];
+      for (final d in dlgs) {
+        for (int i = 0; i + 1 < d.lines.length; i += 2) {
+          final q = d.lines[i];
+          final a = d.lines[i + 1];
+          final wrongs = allReplyPool
+              .where((x) => x != a.en && x != q.en)
+              .take(2)
+              .toList();
+          while (wrongs.length < 2) {
+            wrongs.add(fallbackWrongs[wrongs.length]);
+          }
+          challenges.add(QuickReplyChallenge(
+            promptEn: q.en,
+            promptZh: '【${l.title}】${q.zh}',
+            bestReplyEn: a.en,
+            bestReplyZh: a.zh,
+            wrongRepliesEn: wrongs,
+          ));
+          if (challenges.length >= 6) break;
+        }
+        if (challenges.length >= 6) break;
+      }
+      if (challenges.length >= 6) break;
+    }
+
+    if (challenges.isEmpty) return CourseCatalog.quickReplies;
+    return challenges;
+  }
+
+  void _showLessonSyncPicker() {
+    FeedbackService.instance.select();
+    showModalBottomSheet(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: SizedBox(
+          height: 380,
+          child: ListView(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  '选择强化配套课时（${widget.activeBook.title}）',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16,
+                  ),
+                ),
+              ),
+              for (final l in widget.activeBook.allLessons)
+                ListTile(
+                  selected: l.id == _lesson.id,
+                  leading: const Icon(Icons.auto_stories_rounded),
+                  title: Text(l.title),
+                  subtitle: Text(l.goalZh, maxLines: 1),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    widget.onSelectLesson(l);
+                  },
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   List<StageWord> _collectAllBookWords() {
     final seen = <String>{};
     final result = <StageWord>[];
@@ -129,11 +307,11 @@ class _ReinforceTabState extends State<ReinforceTab> {
 
   void _openFlashcardDeck() {
     FeedbackService.instance.select();
-    final words = _collectAllBookWords();
+    final words = _collectActiveAndLearnedWords();
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => _FlashcardDeckScreen(
-          bookTitle: widget.activeBook.title,
+          bookTitle: _lesson.title,
           words: words,
           storage: widget.storage,
           voice: widget.voice,
@@ -144,7 +322,7 @@ class _ReinforceTabState extends State<ReinforceTab> {
 
   void _openMatchCardGame() {
     FeedbackService.instance.select();
-    final words = _collectAllBookWords();
+    final words = _collectActiveAndLearnedWords();
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => _WordMatchMadnessScreen(
@@ -164,6 +342,7 @@ class _ReinforceTabState extends State<ReinforceTab> {
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => _MiniDramaShowScreen(
+          dramas: _buildSyncedMiniDramas(),
           settings: widget.settings,
           voice: widget.voice,
           onDone: () async {
@@ -180,6 +359,7 @@ class _ReinforceTabState extends State<ReinforceTab> {
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => _QuickAmbushScreen(
+          challenges: _buildSyncedQuickReplies(),
           settings: widget.settings,
           voice: widget.voice,
           onDone: () async {
@@ -193,7 +373,6 @@ class _ReinforceTabState extends State<ReinforceTab> {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
     final pendingMistakes =
         widget.mistakes.where((m) => !m.isMastered).length;
     final dueCards = widget.phraseCards.where((c) => c.isDue).length;
@@ -210,12 +389,50 @@ class _ReinforceTabState extends State<ReinforceTab> {
               '强化',
               style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900),
             ),
-            const SizedBox(height: 4),
-            Text(
-              '多维度学习与趣味特训，提升你的知识储备',
-              style: TextStyle(fontSize: 13.5, color: cs.onSurfaceVariant),
+            const SizedBox(height: 6),
+            InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: _showLessonSyncPicker,
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF28C76F).withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: const Color(0xFF28C76F).withValues(alpha: 0.45),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.sync_rounded,
+                      size: 17,
+                      color: Color(0xFF1E9E54),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        '当前同步配套：${_lesson.title}（点此切换其他课时）',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF1E9E54),
+                        ),
+                      ),
+                    ),
+                    const Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      size: 18,
+                      color: Color(0xFF1E9E54),
+                    ),
+                  ],
+                ),
+              ),
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 16),
 
             // 流利说截图8同款：马卡龙四宫格 Bento Grid!
             GridView.count(
@@ -771,11 +988,13 @@ class _WordMatchMadnessScreenState extends State<_WordMatchMadnessScreen> {
 // ============================================================================
 
 class _MiniDramaShowScreen extends StatefulWidget {
+  final List<MiniDramaScript> dramas;
   final AppSettings settings;
   final VoiceService voice;
   final VoidCallback onDone;
 
   const _MiniDramaShowScreen({
+    required this.dramas,
     required this.settings,
     required this.voice,
     required this.onDone,
@@ -793,7 +1012,7 @@ class _MiniDramaShowScreenState extends State<_MiniDramaShowScreen> {
   int? _recordingLineIdx;
   bool _playingFullShow = false;
 
-  MiniDramaScript get _drama => CourseCatalog.miniDramas[_dramaIdx];
+  MiniDramaScript get _drama => widget.dramas[_dramaIdx];
 
   Future<void> _toggleDubLine(int lineIdx, DialogueLine line) async {
     if (_recordingLineIdx == lineIdx) {
@@ -874,8 +1093,8 @@ class _MiniDramaShowScreenState extends State<_MiniDramaShowScreen> {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                   child: Row(
-                    children: List.generate(CourseCatalog.miniDramas.length, (i) {
-                      final d = CourseCatalog.miniDramas[i];
+                    children: List.generate(widget.dramas.length, (i) {
+                      final d = widget.dramas[i];
                       return Padding(
                         padding: const EdgeInsets.only(right: 8),
                         child: ChoiceChip(
@@ -938,8 +1157,14 @@ class _MiniDramaShowScreenState extends State<_MiniDramaShowScreen> {
                                 : cs.outlineVariant,
                           ),
                         ),
-                        child: Padding(
-                          padding: const EdgeInsets.all(14),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(18),
+                          onTap: () {
+                            FeedbackService.instance.tap();
+                            widget.voice.speak(line.en);
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.all(14),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
@@ -1025,6 +1250,7 @@ class _MiniDramaShowScreenState extends State<_MiniDramaShowScreen> {
                             ],
                           ),
                         ),
+                        ),
                       );
                     },
                   ),
@@ -1067,11 +1293,13 @@ class _MiniDramaShowScreenState extends State<_MiniDramaShowScreen> {
 // ============================================================================
 
 class _QuickAmbushScreen extends StatefulWidget {
+  final List<QuickReplyChallenge> challenges;
   final AppSettings settings;
   final VoiceService voice;
   final VoidCallback onDone;
 
   const _QuickAmbushScreen({
+    required this.challenges,
     required this.settings,
     required this.voice,
     required this.onDone,
@@ -1091,7 +1319,7 @@ class _QuickAmbushScreenState extends State<_QuickAmbushScreen> {
   String? _picked;
   bool? _ok;
 
-  QuickReplyChallenge get _item => CourseCatalog.quickReplies[_idx];
+  QuickReplyChallenge get _item => widget.challenges[_idx];
 
   @override
   void initState() {
@@ -1139,7 +1367,7 @@ class _QuickAmbushScreenState extends State<_QuickAmbushScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          '⚡ 老外街头突袭 (${_idx + 1}/${CourseCatalog.quickReplies.length})',
+          '⚡ 老外街头突袭 (${_idx + 1}/${widget.challenges.length})',
         ),
       ),
       body: SafeArea(
@@ -1285,7 +1513,7 @@ class _QuickAmbushScreenState extends State<_QuickAmbushScreen> {
                       backgroundColor: const Color(0xFF28C76F),
                     ),
                     onPressed: () {
-                      if (_idx + 1 < CourseCatalog.quickReplies.length) {
+                      if (_idx + 1 < widget.challenges.length) {
                         _idx++;
                       } else {
                         _idx = 0;
@@ -1350,6 +1578,10 @@ class _VocabNotebookScreen extends StatelessWidget {
                 final isLearned = learned.contains(w.word.toLowerCase());
                 return ListTile(
                   dense: true,
+                  onTap: () {
+                    FeedbackService.instance.tap();
+                    voice.speak(w.word);
+                  },
                   title: Text(
                     '${w.word}  ${w.phonetic}',
                     style: const TextStyle(fontWeight: FontWeight.bold),

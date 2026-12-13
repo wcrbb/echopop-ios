@@ -300,7 +300,10 @@ Include 4 key words from the pool in "words" and 4 brand-new cross-combined sent
 
     final prompt = '''
 Create a structured spoken English textbook for a Chinese learner (Level: ${settings.level}) focused on: "$topicOrRole".
-CRITICAL ZERO-UNKNOWN-WORD RULE: Every lesson must first teach 5-6 core words, then 2 reusable sentence patterns, then 2 realistic two-person dialogues (3-4 lines each) that actively use those taught words!
+CRITICAL SNOWBALL PEDAGOGY RULE:
+- Every lesson MUST teach 8 to 9 essential core words FIRST (including key verbs, question words, and topic nouns used in the dialogues so beginners are never blindsided!).
+- Then include 2 reusable sentence patterns.
+- Then include 2 realistic two-person dialogues (3-4 lines each). For early lessons keep sentences crisp and accessible (mainly using taught words); as units progress, sentences can grow naturally longer and richer!
 
 Output ONLY valid JSON matching this schema:
 {
@@ -340,7 +343,7 @@ Output ONLY valid JSON matching this schema:
     }
   ]
 }
-Include 2 progressive units, each with 2 rich lessons (4 lessons total). Every lesson must have 5 words, 2 patterns, and 2 dialogues (3-4 lines per dialogue).
+Include 2 progressive units, each with 2 rich lessons (4 lessons total). Every lesson must have 8 words, 2 patterns, and 2 dialogues (3-4 lines per dialogue).
 ''';
 
     final content = await _callLlm(
@@ -395,7 +398,7 @@ Include 2 progressive units, each with 2 rich lessons (4 lessons total). Every l
     final existingWords = lesson.words.map((w) => w.word).join(', ');
     final known = learnedWords.take(60).join(', ');
     final prompt = '''
-Create an extra consolidation pack (4 NEW words + Dialogue #$nextDialogueIndex) for lesson "${lesson.title}" (${lesson.subtitleEn}, Level: ${settings.level}).
+Create an extra consolidation pack (6 NEW practical words + Dialogue #$nextDialogueIndex) for lesson "${lesson.title}" (${lesson.subtitleEn}, Level: ${settings.level}).
 Words already in this lesson (can reuse in dialogue, do NOT repeat in "words"): $existingWords
 Previously learned words: $known
 
@@ -415,7 +418,7 @@ Output ONLY valid JSON:
     ]
   }
 }
-Ensure every new word in the dialogue is included in "words"!
+Ensure almost every new word in the dialogue is taught in "words" first!
 ''';
 
     final content = await _callLlm(
@@ -463,8 +466,8 @@ Continue writing Unit #$nextUnitIdx (3 progressive new lessons: Lesson $nextLess
 Already covered lessons (DO NOT repeat these topics, advance naturally to the next deeper practical situations): $taughtTitles
 Learner's already learned words (can reuse naturally in dialogues): $knownPool
 
-SNOWBALL ZERO-UNKNOWN-WORD RULE:
-In each lesson, introduce 5-6 brand-new practical words first, build 2 core sentence patterns from them, and write 2 natural two-person dialogues (4 lines each) combining those new words with previously learned words!
+SNOWBALL PEDAGOGY RULE:
+In each lesson, introduce 8 brand-new practical words first, build 2 core sentence patterns from them, and write 2 natural two-person dialogues (4 lines each) combining those new words with previously learned words! As units advance, sentences can naturally grow longer and more expressive!
 
 Output ONLY valid JSON:
 {
