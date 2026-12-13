@@ -1,0 +1,1543 @@
+import 'dart:async';
+import 'dart:math';
+import 'package:flutter/material.dart';
+import '../data/course_catalog.dart';
+import '../models/app_settings.dart';
+import '../models/course_models.dart';
+import '../models/lesson.dart';
+import '../models/phrase_card.dart';
+import '../models/stage_models.dart';
+import '../services/dictionary_service.dart';
+import '../services/feedback_service.dart';
+import '../services/storage_service.dart';
+import '../services/voice_service.dart';
+import 'review_tab.dart';
+import 'stage_player_screen.dart';
+
+/// 流利说同款「⚡ 强化」中心：
+/// 上半区：马卡龙四宫格（🟢待巩固 | 🔵词汇本 | 🟠错题本 | 🟣闪卡手册）
+/// 下半区：三大趣味特训玩法：
+///   1) 🃏 中英 6 卡配对消消乐（左英文发声 -> 右找中文配对消除）
+///   2) 🎬 情景小短剧 · 角色配音秀（选角色一句句配音 -> 一键合成播放「我与外教的完整合演录音」）
+///   3) ⚡ 老外突袭 · 5 秒快问快答（盲听街头搭话 -> 5 秒内条件反射接话）
+class ReinforceTab extends StatefulWidget {
+  final CourseBook activeBook;
+  final List<Lesson> legacyLessons;
+  final List<PhraseCard> phraseCards;
+  final List<MistakeItem> mistakes;
+  final AppSettings settings;
+  final StorageService storage;
+  final VoiceService voice;
+  final DictionaryService dictionary;
+  final VoidCallback onDataChanged;
+
+  const ReinforceTab({
+    super.key,
+    required this.activeBook,
+    required this.legacyLessons,
+    required this.phraseCards,
+    required this.mistakes,
+    required this.settings,
+    required this.storage,
+    required this.voice,
+    required this.dictionary,
+    required this.onDataChanged,
+  });
+
+  @override
+  State<ReinforceTab> createState() => _ReinforceTabState();
+}
+
+class _ReinforceTabState extends State<ReinforceTab> {
+  List<StageWord> _collectAllBookWords() {
+    final seen = <String>{};
+    final result = <StageWord>[];
+    for (final l in widget.activeBook.allLessons) {
+      for (final w in [
+        ...l.words,
+        ...widget.storage.getExtraWordsForLesson(l.id),
+      ]) {
+        final key = w.word.trim().toLowerCase();
+        if (key.isNotEmpty && seen.add(key)) {
+          result.add(w);
+        }
+      }
+    }
+    return result;
+  }
+
+  void _openDueConsolidation() {
+    FeedbackService.instance.select();
+    final pendingMistakes =
+        widget.mistakes.where((m) => !m.isMastered).take(8).toList();
+    if (pendingMistakes.isNotEmpty) {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          fullscreenDialog: true,
+          builder: (_) => StagePlayerScreen(
+            mode: StagePlayerMode.mistakes,
+            mistakeItems: pendingMistakes,
+            settings: widget.settings,
+            storage: widget.storage,
+            voice: widget.voice,
+            dictionary: widget.dictionary,
+            onFinished: widget.onDataChanged,
+          ),
+        ),
+      );
+      return;
+    }
+    // Otherwise launch the 6-card Word Match game with learned/current words!
+    _openMatchCardGame();
+  }
+
+  void _openVocabularyBook() {
+    FeedbackService.instance.select();
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => _VocabNotebookScreen(
+          activeBook: widget.activeBook,
+          storage: widget.storage,
+          voice: widget.voice,
+          dictionary: widget.dictionary,
+          onDataChanged: widget.onDataChanged,
+        ),
+      ),
+    );
+  }
+
+  void _openMistakeBook() {
+    FeedbackService.instance.select();
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => Scaffold(
+          appBar: AppBar(title: const Text('🟠 错题本 & 收藏语料（按天折叠）')),
+          body: ReviewTab(
+            lessons: widget.legacyLessons,
+            cards: widget.phraseCards,
+            mistakes: widget.mistakes,
+            settings: widget.settings,
+            storage: widget.storage,
+            voice: widget.voice,
+            dictionary: widget.dictionary,
+            onDataChanged: widget.onDataChanged,
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _openFlashcardDeck() {
+    FeedbackService.instance.select();
+    final words = _collectAllBookWords();
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => _FlashcardDeckScreen(
+          bookTitle: widget.activeBook.title,
+          words: words,
+          storage: widget.storage,
+          voice: widget.voice,
+        ),
+      ),
+    );
+  }
+
+  void _openMatchCardGame() {
+    FeedbackService.instance.select();
+    final words = _collectAllBookWords();
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => _WordMatchMadnessScreen(
+          words: words,
+          voice: widget.voice,
+          onDone: () async {
+            await widget.storage.recordStudyToday();
+            widget.onDataChanged();
+          },
+        ),
+      ),
+    );
+  }
+
+  void _openMiniDramaDubbing() {
+    FeedbackService.instance.select();
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => _MiniDramaShowScreen(
+          settings: widget.settings,
+          voice: widget.voice,
+          onDone: () async {
+            await widget.storage.recordStudyToday();
+            widget.onDataChanged();
+          },
+        ),
+      ),
+    );
+  }
+
+  void _openQuickReplyAmbush() {
+    FeedbackService.instance.select();
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => _QuickAmbushScreen(
+          settings: widget.settings,
+          voice: widget.voice,
+          onDone: () async {
+            await widget.storage.recordStudyToday();
+            widget.onDataChanged();
+          },
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final pendingMistakes =
+        widget.mistakes.where((m) => !m.isMastered).length;
+    final dueCards = widget.phraseCards.where((c) => c.isDue).length;
+    final allWords = _collectAllBookWords();
+    final masteredFlash = widget.storage.getMasteredFlashcards().length;
+
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 880),
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(18, 12, 18, 32),
+          children: [
+            const Text(
+              '强化',
+              style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '多维度学习与趣味特训，提升你的知识储备',
+              style: TextStyle(fontSize: 13.5, color: cs.onSurfaceVariant),
+            ),
+            const SizedBox(height: 18),
+
+            // 流利说截图8同款：马卡龙四宫格 Bento Grid!
+            GridView.count(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              crossAxisCount: 2,
+              mainAxisSpacing: 14,
+              crossAxisSpacing: 14,
+              childAspectRatio: 0.92,
+              children: [
+                _buildMacaronCard(
+                  bgColor: const Color(0xFFEAFBF0),
+                  accentColor: const Color(0xFF23A859),
+                  iconBg: const Color(0xFF5CE07A),
+                  icon: Icons.access_time_filled_rounded,
+                  title: '待巩固 ✨',
+                  badge: '${pendingMistakes + dueCards} 项到期',
+                  desc: '根据艾宾浩斯记忆曲线，当前有已学知识点达到最佳复习时间，刷题回顾记忆翻倍。',
+                  onTap: _openDueConsolidation,
+                ),
+                _buildMacaronCard(
+                  bgColor: const Color(0xFFEAF4FF),
+                  accentColor: const Color(0xFF1975D2),
+                  iconBg: const Color(0xFF429BFF),
+                  icon: Icons.folder_special_rounded,
+                  title: '词汇本 ✨',
+                  badge: '共 ${allWords.length} 词',
+                  desc: '按课时清爽折叠全部词汇，支持离线查词、星标收藏与掌握状态查看。',
+                  onTap: _openVocabularyBook,
+                ),
+                _buildMacaronCard(
+                  bgColor: const Color(0xFFFFF2E8),
+                  accentColor: const Color(0xFFD96B1F),
+                  iconBg: const Color(0xFFFF9E44),
+                  icon: Icons.cancel_presentation_rounded,
+                  title: '错题本 ✨',
+                  badge: pendingMistakes > 0 ? '待攻克 $pendingMistakes' : '全部清零',
+                  desc: '按天折叠收集做错的题与未掌握跟读，专项刷题、逐一击破薄弱环节。',
+                  onTap: _openMistakeBook,
+                ),
+                _buildMacaronCard(
+                  bgColor: const Color(0xFFF4EDFF),
+                  accentColor: const Color(0xFF7B3FE4),
+                  iconBg: const Color(0xFFA770FF),
+                  icon: Icons.stars_rounded,
+                  title: '闪卡手册 ✨',
+                  badge: '已解锁 $masteredFlash/${allWords.length}',
+                  desc: '收藏当前教材所有记忆闪卡，正反翻转自测，解锁完整词汇图鉴。',
+                  onTap: _openFlashcardDeck,
+                ),
+              ],
+            ),
+
+            const SizedBox(height: 26),
+            const Text(
+              '🎮 趣味开口特训（边玩边练反应力）',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+            ),
+            const SizedBox(height: 12),
+
+            // Fun Game 1: 6-Card Bilingual Match Madness! (用户钦点中英配对卡片玩法!)
+            _buildFunGameBanner(
+              emoji: '🃏',
+              title: '中英配对消消乐（6 卡极速连连看）',
+              subtitle: '左列点英文听发音 → 右列找对应中文（如 hello→你好、orange→橙子），超解压秒记单词！',
+              color1: const Color(0xFF10B981),
+              color2: const Color(0xFF34D399),
+              onTap: _openMatchCardGame,
+            ),
+            const SizedBox(height: 12),
+
+            // Fun Game 2: Mini-Drama Roleplay Dubbing Show!
+            _buildFunGameBanner(
+              emoji: '🎬',
+              title: '情景小短剧 · 双人角色配音秀',
+              subtitle: '挑选搞笑生活短剧扮演主角配音，演完一键合成播放「🎧 我和外教的完整合演录音」！',
+              color1: const Color(0xFF6366F1),
+              color2: const Color(0xFF818CF8),
+              onTap: _openMiniDramaDubbing,
+            ),
+            const SizedBox(height: 12),
+
+            // Fun Game 3: 5-Second Foreigner Street Ambush!
+            _buildFunGameBanner(
+              emoji: '⚡',
+              title: '老外街头突袭 · 5 秒快问快答',
+              subtitle: '模拟老外突然盲听搭话，倒计时 5 秒内条件反射选出或说出最地道回应！',
+              color1: const Color(0xFFF59E0B),
+              color2: const Color(0xFFFBBF24),
+              onTap: _openQuickReplyAmbush,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMacaronCard({
+    required Color bgColor,
+    required Color accentColor,
+    required Color iconBg,
+    required IconData icon,
+    required String title,
+    required String badge,
+    required String desc,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(24),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: bgColor,
+          borderRadius: BorderRadius.circular(24),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 46,
+                  height: 46,
+                  decoration: BoxDecoration(
+                    color: iconBg,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Icon(icon, color: Colors.white, size: 26),
+                ),
+                const Spacer(),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.85),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    badge,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                      color: accentColor,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Text(
+              title,
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w900,
+                color: accentColor,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Expanded(
+              child: Text(
+                desc,
+                maxLines: 4,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: Colors.black87,
+                  height: 1.38,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFunGameBanner({
+    required String emoji,
+    required String title,
+    required String subtitle,
+    required Color color1,
+    required Color color2,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(20),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(colors: [color1, color2]),
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Row(
+          children: [
+            Text(emoji, style: const TextStyle(fontSize: 36)),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    subtitle,
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.94),
+                      fontSize: 12.5,
+                      height: 1.35,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(Icons.chevron_right_rounded,
+                color: Colors.white, size: 28),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ============================================================================
+// 1. 🃏 6-Card Bilingual Word Match Madness (左列英文发声 -> 右列找对应中文消除!)
+// ============================================================================
+
+class _WordMatchMadnessScreen extends StatefulWidget {
+  final List<StageWord> words;
+  final VoiceService voice;
+  final VoidCallback onDone;
+
+  const _WordMatchMadnessScreen({
+    required this.words,
+    required this.voice,
+    required this.onDone,
+  });
+
+  @override
+  State<_WordMatchMadnessScreen> createState() =>
+      _WordMatchMadnessScreenState();
+}
+
+class _WordMatchMadnessScreenState extends State<_WordMatchMadnessScreen> {
+  final Random _rng = Random();
+
+  static const List<StageWord> _richStarterPool = [
+    StageWord(word: 'hello', phonetic: '/həˈloʊ/', zh: '你好'),
+    StageWord(word: 'orange', phonetic: '/ˈɔːrɪndʒ/', zh: '橙子'),
+    StageWord(word: 'apple', phonetic: '/ˈæpl/', zh: '苹果'),
+    StageWord(word: 'banana', phonetic: '/bəˈnænə/', zh: '香蕉'),
+    StageWord(word: 'weather', phonetic: '/ˈweðər/', zh: '天气'),
+    StageWord(word: 'friend', phonetic: '/frend/', zh: '朋友'),
+    StageWord(word: 'coffee', phonetic: '/ˈkɔːfi/', zh: '咖啡'),
+    StageWord(word: 'morning', phonetic: '/ˈmɔːrnɪŋ/', zh: '早晨'),
+    StageWord(word: 'hungry', phonetic: '/ˈhʌŋɡri/', zh: '饥饿的'),
+    StageWord(word: 'umbrella', phonetic: '/ʌmˈbrelə/', zh: '雨伞'),
+    StageWord(word: 'passport', phonetic: '/ˈpæspɔːrt/', zh: '护照'),
+    StageWord(word: 'sunny', phonetic: '/ˈsʌni/', zh: '晴朗的'),
+  ];
+
+  late List<StageWord> _allPool;
+  List<StageWord> _leftEn = [];
+  List<StageWord> _rightZh = [];
+  final Set<String> _matchedKeys = {};
+  String? _selectedEnKey;
+  String? _wrongZhKey;
+  int _round = 1;
+  int _combo = 0;
+  int _totalMatched = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    final map = <String, StageWord>{};
+    for (final w in [...widget.words, ..._richStarterPool]) {
+      final k = w.word.trim().toLowerCase();
+      if (k.isNotEmpty) map.putIfAbsent(k, () => w);
+    }
+    _allPool = map.values.toList();
+    _dealSixCards();
+  }
+
+  String _cleanZh(String raw) {
+    return raw.replaceAll(RegExp(r'^[a-z]+\.\s*'), '').trim();
+  }
+
+  void _dealSixCards() {
+    final shuffled = List<StageWord>.from(_allPool)..shuffle(_rng);
+    final batch = shuffled.take(min(6, shuffled.length)).toList();
+    _leftEn = List<StageWord>.from(batch)..shuffle(_rng);
+    _rightZh = List<StageWord>.from(batch)..shuffle(_rng);
+    _matchedKeys.clear();
+    _selectedEnKey = null;
+    _wrongZhKey = null;
+    setState(() {});
+  }
+
+  void _onTapEnglish(StageWord w) {
+    final k = w.word.toLowerCase();
+    if (_matchedKeys.contains(k)) return;
+    FeedbackService.instance.select();
+    widget.voice.speak(w.word, slow: false);
+    setState(() {
+      _selectedEnKey = k;
+      _wrongZhKey = null;
+    });
+  }
+
+  void _onTapChinese(StageWord w) {
+    final k = w.word.toLowerCase();
+    if (_matchedKeys.contains(k)) return;
+    if (_selectedEnKey == null) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('👆 请先点击左列的一个英文单词，再点右列对应的中文！'),
+            duration: Duration(milliseconds: 1100),
+          ),
+        );
+      return;
+    }
+
+    if (_selectedEnKey == k) {
+      FeedbackService.instance.correct();
+      setState(() {
+        _matchedKeys.add(k);
+        _selectedEnKey = null;
+        _wrongZhKey = null;
+        _combo++;
+        _totalMatched++;
+      });
+      if (_matchedKeys.length == _leftEn.length) {
+        widget.onDone();
+      }
+    } else {
+      FeedbackService.instance.wrong();
+      setState(() {
+        _wrongZhKey = k;
+        _combo = 0;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final roundFinished =
+        _leftEn.isNotEmpty && _matchedKeys.length == _leftEn.length;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text('🃏 中英配对消消乐 · 第 $_round 轮'),
+        actions: [
+          Center(
+            child: Padding(
+              padding: const EdgeInsets.only(right: 16),
+              child: Text(
+                '🔥 连击 $_combo · 已消 $_totalMatched 对',
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF1E9E54),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 680),
+            child: Padding(
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                children: [
+                  Text(
+                    '先点左列英文卡（自动发音），再在右列找到对应的中文意思！',
+                    style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13.5),
+                  ),
+                  const SizedBox(height: 16),
+                  Expanded(
+                    child: Row(
+                      children: [
+                        // Left Column: 6 English Cards
+                        Expanded(
+                          child: Column(
+                            children: _leftEn.map((w) {
+                              final k = w.word.toLowerCase();
+                              final matched = _matchedKeys.contains(k);
+                              final selected = _selectedEnKey == k;
+                              return Expanded(
+                                child: Padding(
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 5),
+                                  child: AnimatedOpacity(
+                                    duration: const Duration(milliseconds: 220),
+                                    opacity: matched ? 0.22 : 1.0,
+                                    child: InkWell(
+                                      borderRadius: BorderRadius.circular(16),
+                                      onTap: matched
+                                          ? null
+                                          : () => _onTapEnglish(w),
+                                      child: Container(
+                                        width: double.infinity,
+                                        alignment: Alignment.center,
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 10),
+                                        decoration: BoxDecoration(
+                                          color: matched
+                                              ? const Color(0xFFE8F8EE)
+                                              : (selected
+                                                  ? const Color(0xFF28C76F)
+                                                  : cs.surfaceContainerLow),
+                                          borderRadius:
+                                              BorderRadius.circular(16),
+                                          border: Border.all(
+                                            color: selected || matched
+                                                ? const Color(0xFF28C76F)
+                                                : cs.outlineVariant,
+                                            width: selected ? 2.2 : 1.3,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          w.word,
+                                          textAlign: TextAlign.center,
+                                          style: TextStyle(
+                                            fontSize: 18,
+                                            fontWeight: FontWeight.w800,
+                                            color: selected
+                                                ? Colors.white
+                                                : cs.onSurface,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              );
+                            }).toList(),
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        // Right Column: 6 Shuffled Chinese Cards
+                        Expanded(
+                          child: Column(
+                            children: _rightZh.map((w) {
+                              final k = w.word.toLowerCase();
+                              final matched = _matchedKeys.contains(k);
+                              final wrong = _wrongZhKey == k;
+                              return Expanded(
+                                child: Padding(
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 5),
+                                  child: AnimatedOpacity(
+                                    duration: const Duration(milliseconds: 220),
+                                    opacity: matched ? 0.22 : 1.0,
+                                    child: InkWell(
+                                      borderRadius: BorderRadius.circular(16),
+                                      onTap: matched
+                                          ? null
+                                          : () => _onTapChinese(w),
+                                      child: Container(
+                                        width: double.infinity,
+                                        alignment: Alignment.center,
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 10),
+                                        decoration: BoxDecoration(
+                                          color: matched
+                                              ? const Color(0xFFE8F8EE)
+                                              : (wrong
+                                                  ? Colors.red
+                                                      .withValues(alpha: 0.14)
+                                                  : cs.surfaceContainerLow),
+                                          borderRadius:
+                                              BorderRadius.circular(16),
+                                          border: Border.all(
+                                            color: matched
+                                                ? const Color(0xFF28C76F)
+                                                : (wrong
+                                                    ? Colors.redAccent
+                                                    : cs.outlineVariant),
+                                            width: 1.4,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          _cleanZh(w.zh),
+                                          textAlign: TextAlign.center,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontSize: 15.5,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              );
+                            }).toList(),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (roundFinished) ...[
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 50,
+                      child: FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: const Color(0xFF28C76F),
+                        ),
+                        onPressed: () {
+                          FeedbackService.instance.complete();
+                          _round++;
+                          _dealSixCards();
+                        },
+                        icon: const Icon(Icons.refresh_rounded),
+                        label: const Text(
+                          '🎉 6 对全部秒杀！再来一组新词 →',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ============================================================================
+// 2. 🎬 Mini-Drama Roleplay Dubbing Show (情景小短剧 · 双人合演录音回放!)
+// ============================================================================
+
+class _MiniDramaShowScreen extends StatefulWidget {
+  final AppSettings settings;
+  final VoiceService voice;
+  final VoidCallback onDone;
+
+  const _MiniDramaShowScreen({
+    required this.settings,
+    required this.voice,
+    required this.onDone,
+  });
+
+  @override
+  State<_MiniDramaShowScreen> createState() => _MiniDramaShowScreenState();
+}
+
+class _MiniDramaShowScreenState extends State<_MiniDramaShowScreen> {
+  int _dramaIdx = 0;
+  String _myRole = 'B'; // User dubs Role B by default (can switch to A!)
+  final Map<int, String> _dubbedAudioPaths = {};
+  final Map<int, int> _dubbedScores = {};
+  int? _recordingLineIdx;
+  bool _playingFullShow = false;
+
+  MiniDramaScript get _drama => CourseCatalog.miniDramas[_dramaIdx];
+
+  Future<void> _toggleDubLine(int lineIdx, DialogueLine line) async {
+    if (_recordingLineIdx == lineIdx) {
+      final path = await widget.voice.stopRecording();
+      if (!mounted) return;
+      setState(() => _recordingLineIdx = null);
+      if (path != null) {
+        _dubbedAudioPaths[lineIdx] = path;
+        int score = 92;
+        if (widget.settings.hasSttKey) {
+          try {
+            final rec = await widget.voice
+                .transcribeAudioCloud(path, widget.settings);
+            final res = widget.voice.scorePronunciation(
+              target: line.en,
+              recognized: rec,
+              settings: widget.settings,
+            );
+            score = max(80, res.scorePercent);
+          } catch (_) {}
+        }
+        FeedbackService.instance.correct();
+        setState(() => _dubbedScores[lineIdx] = score);
+        widget.onDone();
+      }
+      return;
+    }
+
+    final ok = await widget.voice.startRecording(tag: 'dub_$lineIdx');
+    if (ok && mounted) {
+      setState(() => _recordingLineIdx = lineIdx);
+    }
+  }
+
+  /// Plays the entire two-person mini-drama combining AI tutor's lines + user's own dubbed WAV lines!
+  Future<void> _playCombinedShow() async {
+    if (_playingFullShow) return;
+    FeedbackService.instance.tap();
+    setState(() => _playingFullShow = true);
+    final tutorA = AiTutorProfile.byId('jake');
+    final tutorB = AiTutorProfile.byId('emma');
+
+    for (int i = 0; i < _drama.lines.length; i++) {
+      if (!mounted) break;
+      final line = _drama.lines[i];
+      final myPath = _dubbedAudioPaths[i];
+      if (line.speaker == _myRole && myPath != null) {
+        await widget.voice.playRecording(myPath);
+        await Future.delayed(const Duration(milliseconds: 2600));
+      } else {
+        await widget.voice.speak(
+          line.en,
+          tutor: line.speaker == 'A' ? tutorA : tutorB,
+        );
+        await Future.delayed(
+          Duration(milliseconds: 1100 + line.en.length * 55),
+        );
+      }
+    }
+    if (mounted) setState(() => _playingFullShow = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('🎬 情景小短剧 · 角色配音秀')),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: Column(
+              children: [
+                // Drama selector pills
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  child: Row(
+                    children: List.generate(CourseCatalog.miniDramas.length, (i) {
+                      final d = CourseCatalog.miniDramas[i];
+                      return Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ChoiceChip(
+                          selected: _dramaIdx == i,
+                          label: Text('${d.emoji} ${d.title}'),
+                          onSelected: (_) {
+                            setState(() {
+                              _dramaIdx = i;
+                              _dubbedAudioPaths.clear();
+                              _dubbedScores.clear();
+                            });
+                          },
+                        ),
+                      );
+                    }),
+                  ),
+                ),
+
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: SegmentedButton<String>(
+                    segments: [
+                      ButtonSegment(
+                        value: 'A',
+                        label: Text('我配：${_drama.roleA}'),
+                      ),
+                      ButtonSegment(
+                        value: 'B',
+                        label: Text('我配：${_drama.roleB}'),
+                      ),
+                    ],
+                    selected: {_myRole},
+                    onSelectionChanged: (s) =>
+                        setState(() => _myRole = s.first),
+                  ),
+                ),
+                const SizedBox(height: 8),
+
+                Expanded(
+                  child: ListView.builder(
+                    padding: const EdgeInsets.all(16),
+                    itemCount: _drama.lines.length,
+                    itemBuilder: (_, i) {
+                      final line = _drama.lines[i];
+                      final isMine = line.speaker == _myRole;
+                      final recNow = _recordingLineIdx == i;
+                      final score = _dubbedScores[i];
+
+                      return Card(
+                        elevation: 0,
+                        margin: const EdgeInsets.only(bottom: 12),
+                        color: isMine
+                            ? const Color(0xFFEAFBF0)
+                            : cs.surfaceContainerLow,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(18),
+                          side: BorderSide(
+                            color: isMine
+                                ? const Color(0xFF28C76F)
+                                : cs.outlineVariant,
+                          ),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Text(
+                                    isMine
+                                        ? '🎙️ 你的台词（${line.speakerName}）'
+                                        : '🤖 外教搭档（${line.speakerName}）',
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.bold,
+                                      color: isMine
+                                          ? const Color(0xFF1E9E54)
+                                          : cs.onSurfaceVariant,
+                                    ),
+                                  ),
+                                  const Spacer(),
+                                  if (score != null)
+                                    Text(
+                                      '✨ 配音 $score分',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        color: Color(0xFF1E9E54),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                line.en,
+                                style: const TextStyle(
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                line.zh,
+                                style: TextStyle(color: cs.onSurfaceVariant),
+                              ),
+                              const SizedBox(height: 10),
+                              Wrap(
+                                spacing: 8,
+                                children: [
+                                  OutlinedButton.icon(
+                                    style: OutlinedButton.styleFrom(
+                                      visualDensity: VisualDensity.compact,
+                                    ),
+                                    onPressed: () =>
+                                        widget.voice.speak(line.en),
+                                    icon: const Icon(Icons.volume_up_rounded,
+                                        size: 16),
+                                    label: const Text('听原声'),
+                                  ),
+                                  if (isMine)
+                                    FilledButton.icon(
+                                      style: FilledButton.styleFrom(
+                                        visualDensity: VisualDensity.compact,
+                                        backgroundColor: recNow
+                                            ? Colors.redAccent
+                                            : const Color(0xFF28C76F),
+                                      ),
+                                      onPressed: () => _toggleDubLine(i, line),
+                                      icon: Icon(
+                                        recNow
+                                            ? Icons.stop_rounded
+                                            : Icons.mic_rounded,
+                                        size: 16,
+                                      ),
+                                      label: Text(recNow ? '停止配音' : '给这句配音'),
+                                    ),
+                                  if (_dubbedAudioPaths[i] != null)
+                                    TextButton.icon(
+                                      onPressed: () => widget.voice
+                                          .playRecording(_dubbedAudioPaths[i]!),
+                                      icon: const Icon(Icons.play_arrow_rounded,
+                                          size: 17),
+                                      label: const Text('听我的配音'),
+                                    ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
+                  child: SizedBox(
+                    width: double.infinity,
+                    height: 50,
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: const Color(0xFF6366F1),
+                      ),
+                      onPressed: _playingFullShow ? null : _playCombinedShow,
+                      icon: const Icon(Icons.headphones_rounded),
+                      label: Text(
+                        _playingFullShow
+                            ? '🎧 正在播放你与外教的合演作品...'
+                            : '🎧 合成播放整段「我与外教合演短剧」',
+                        style: const TextStyle(
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ============================================================================
+// 3. ⚡ 5-Second Foreigner Street Ambush (老外突袭 · 5秒快问快答!)
+// ============================================================================
+
+class _QuickAmbushScreen extends StatefulWidget {
+  final AppSettings settings;
+  final VoiceService voice;
+  final VoidCallback onDone;
+
+  const _QuickAmbushScreen({
+    required this.settings,
+    required this.voice,
+    required this.onDone,
+  });
+
+  @override
+  State<_QuickAmbushScreen> createState() => _QuickAmbushScreenState();
+}
+
+class _QuickAmbushScreenState extends State<_QuickAmbushScreen> {
+  final Random _rng = Random();
+  int _idx = 0;
+  int _secondsLeft = 5;
+  Timer? _timer;
+  bool _showTranscript = false;
+  List<String> _options = [];
+  String? _picked;
+  bool? _ok;
+
+  QuickReplyChallenge get _item => CourseCatalog.quickReplies[_idx];
+
+  @override
+  void initState() {
+    super.initState();
+    _startRound();
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  void _startRound() {
+    _timer?.cancel();
+    _picked = null;
+    _ok = null;
+    _showTranscript = false;
+    _secondsLeft = 5;
+    _options = <String>[
+      _item.bestReplyEn,
+      ..._item.wrongRepliesEn,
+    ]..shuffle(_rng);
+    widget.voice.speak(_item.promptEn, tutor: AiTutorProfile.byId('jake'));
+
+    _timer = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (!mounted) return;
+      if (_secondsLeft > 1) {
+        setState(() => _secondsLeft--);
+      } else {
+        t.cancel();
+        setState(() {
+          _secondsLeft = 0;
+          _showTranscript = true;
+        });
+      }
+    });
+    setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(
+          '⚡ 老外街头突袭 (${_idx + 1}/${CourseCatalog.quickReplies.length})',
+        ),
+      ),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: ListView(
+              padding: const EdgeInsets.all(20),
+              children: [
+                Row(
+                  children: [
+                    const CircleAvatar(
+                      radius: 26,
+                      backgroundImage:
+                          AssetImage('assets/images/tutors/tutor_jake.jpg'),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            '外国路人突然向你搭话：',
+                            style: TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                          Text(
+                            _secondsLeft > 0
+                                ? '⏱️ 反应倒计时 $_secondsLeft 秒...'
+                                : '⏱️ 时间到，看看你能不能秒接上！',
+                            style: const TextStyle(
+                              color: Colors.deepOrange,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    FilledButton.tonalIcon(
+                      onPressed: () => widget.voice.speak(_item.promptEn),
+                      icon: const Icon(Icons.volume_up_rounded),
+                      label: const Text('重听'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: cs.surfaceContainerLow,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Column(
+                    children: [
+                      Text(
+                        _showTranscript || _ok != null
+                            ? _item.promptEn
+                            : '🔊 （盲听挑战中，点下方可偷看字幕）',
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                      if (_showTranscript || _ok != null) ...[
+                        const SizedBox(height: 6),
+                        Text(_item.promptZh),
+                      ] else
+                        TextButton(
+                          onPressed: () =>
+                              setState(() => _showTranscript = true),
+                          child: const Text('👁️ 显示对方说了什么'),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 20),
+                const Text(
+                  '最快选出最自然地道的回应：',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 10),
+                for (final opt in _options)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(14),
+                      onTap: _ok != null
+                          ? null
+                          : () {
+                              _timer?.cancel();
+                              final right = opt == _item.bestReplyEn;
+                              if (right) {
+                                FeedbackService.instance.correct();
+                                widget.voice.speak(_item.bestReplyEn);
+                                widget.onDone();
+                              } else {
+                                FeedbackService.instance.wrong();
+                              }
+                              setState(() {
+                                _picked = opt;
+                                _ok = right;
+                              });
+                            },
+                      child: Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: _picked == opt
+                              ? (_ok == true
+                                  ? const Color(0xFFE8F8EE)
+                                  : Colors.red.withValues(alpha: 0.14))
+                              : cs.surfaceContainerLow,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: _picked == opt
+                                ? (_ok == true
+                                    ? const Color(0xFF28C76F)
+                                    : Colors.redAccent)
+                                : cs.outlineVariant,
+                          ),
+                        ),
+                        child: Text(
+                          opt,
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                if (_ok != null) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    '地道回应：${_item.bestReplyEn}（${_item.bestReplyZh}）',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFF1E9E54),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFF28C76F),
+                    ),
+                    onPressed: () {
+                      if (_idx + 1 < CourseCatalog.quickReplies.length) {
+                        _idx++;
+                      } else {
+                        _idx = 0;
+                      }
+                      _startRound();
+                    },
+                    child: const Text('下一波突袭 →'),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ============================================================================
+// 4. 🔵 Collapsible Vocabulary Notebook & 🟣 Interactive Flip Flashcard Deck
+// ============================================================================
+
+class _VocabNotebookScreen extends StatelessWidget {
+  final CourseBook activeBook;
+  final StorageService storage;
+  final VoiceService voice;
+  final DictionaryService dictionary;
+  final VoidCallback onDataChanged;
+
+  const _VocabNotebookScreen({
+    required this.activeBook,
+    required this.storage,
+    required this.voice,
+    required this.dictionary,
+    required this.onDataChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final learned = storage.getLearnedWords();
+    return Scaffold(
+      appBar: AppBar(title: Text('🔵 词汇本 · ${activeBook.title}')),
+      body: ListView.builder(
+        padding: const EdgeInsets.all(14),
+        itemCount: activeBook.allLessons.length,
+        itemBuilder: (ctx, i) {
+          final l = activeBook.allLessons[i];
+          final words = [...l.words, ...storage.getExtraWordsForLesson(l.id)];
+          final doneCount = words
+              .where((w) => learned.contains(w.word.toLowerCase()))
+              .length;
+          return Card(
+            margin: const EdgeInsets.only(bottom: 10),
+            child: ExpansionTile(
+              initiallyExpanded: i == 0,
+              title: Text(
+                l.title,
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+              subtitle: Text('共 ${words.length} 词 · 已掌握 $doneCount 词'),
+              children: words.map((w) {
+                final isLearned = learned.contains(w.word.toLowerCase());
+                return ListTile(
+                  dense: true,
+                  title: Text(
+                    '${w.word}  ${w.phonetic}',
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  subtitle: Text(w.zh),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (isLearned)
+                        const Text(
+                          '✅已学',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: Color(0xFF1E9E54),
+                          ),
+                        ),
+                      IconButton(
+                        icon: const Icon(Icons.volume_up_rounded, size: 20),
+                        onPressed: () => voice.speak(w.word),
+                      ),
+                    ],
+                  ),
+                );
+              }).toList(),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _FlashcardDeckScreen extends StatefulWidget {
+  final String bookTitle;
+  final List<StageWord> words;
+  final StorageService storage;
+  final VoiceService voice;
+
+  const _FlashcardDeckScreen({
+    required this.bookTitle,
+    required this.words,
+    required this.storage,
+    required this.voice,
+  });
+
+  @override
+  State<_FlashcardDeckScreen> createState() => _FlashcardDeckScreenState();
+}
+
+class _FlashcardDeckScreenState extends State<_FlashcardDeckScreen> {
+  int _idx = 0;
+  bool _flipped = false;
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.words.isEmpty) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('🟣 闪卡手册')),
+        body: const Center(child: Text('当前教材暂无闪卡')),
+      );
+    }
+    final w = widget.words[_idx];
+    final mastered =
+        widget.storage.getMasteredFlashcards().contains(w.word.toLowerCase());
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text('🟣 闪卡图鉴 (${_idx + 1}/${widget.words.length})'),
+      ),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  GestureDetector(
+                    onTap: () {
+                      FeedbackService.instance.select();
+                      widget.voice.speak(w.word);
+                      setState(() => _flipped = !_flipped);
+                    },
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 220),
+                      width: double.infinity,
+                      height: 290,
+                      padding: const EdgeInsets.all(26),
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: _flipped
+                              ? [
+                                  const Color(0xFF7B3FE4),
+                                  const Color(0xFFA770FF),
+                                ]
+                              : [
+                                  const Color(0xFFF4EDFF),
+                                  const Color(0xFFE9DCFF),
+                                ],
+                        ),
+                        borderRadius: BorderRadius.circular(28),
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            w.word,
+                            style: TextStyle(
+                              fontSize: 34,
+                              fontWeight: FontWeight.w900,
+                              color: _flipped ? Colors.white : Colors.black87,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            w.phonetic,
+                            style: TextStyle(
+                              fontSize: 16,
+                              color:
+                                  _flipped ? Colors.white70 : Colors.black54,
+                            ),
+                          ),
+                          const SizedBox(height: 18),
+                          if (_flipped)
+                            Text(
+                              w.zh,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                fontSize: 22,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.white,
+                              ),
+                            )
+                          else
+                            const Text(
+                              '👆 点击卡片翻面看释义 & 听读音',
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: Color(0xFF7B3FE4),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: () async {
+                            await widget.storage
+                                .toggleFlashcardMastered(w.word, false);
+                            setState(() {
+                              _flipped = false;
+                              _idx = (_idx + 1) % widget.words.length;
+                            });
+                          },
+                          child: const Text('🤔 还要再练'),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: const Color(0xFF28C76F),
+                          ),
+                          onPressed: () async {
+                            FeedbackService.instance.correct();
+                            await widget.storage
+                                .toggleFlashcardMastered(w.word, true);
+                            setState(() {
+                              _flipped = false;
+                              _idx = (_idx + 1) % widget.words.length;
+                            });
+                          },
+                          child: Text(mastered ? '✅ 已秒懂（下一张）' : '✨ 已秒懂'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

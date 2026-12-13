@@ -1,0 +1,917 @@
+import 'dart:convert';
+import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../data/roadmap_180.dart';
+import '../models/app_settings.dart';
+import '../models/chat_message.dart';
+import '../models/course_models.dart';
+import '../models/lesson.dart';
+import '../models/phrase_card.dart';
+import '../models/stage_models.dart';
+
+class StorageService {
+  static const _keyCompletedDays = 'completed_days';
+  static const _keyBossDays = 'boss_passed_days';
+  static const _keyReviewStationsDone = 'review_stations_done';
+  static const _keyReviewStationStagesPrefix = 'review_station_stages_';
+  static const _keyChatHistoryPrefix = 'chat_history_';
+  static const _keyPhraseCards = 'phrase_cards';
+  static const _keySettings = 'app_settings';
+  static const _keyCustomLessons = 'custom_lessons';
+  static const _keyStagesPrefix = 'stages_day_';
+  static const _keyMistakes = 'mistake_items';
+  static const _keyStreakDates = 'streak_dates';
+  static const _keyStageDictVer = 'stage_dict_ver';
+  static const _keyLearnedWords = 'learned_words';
+  static const _keyCompletedNodesV4 = 'completed_nodes_v4';
+  static const _keyCustomBooksV4 = 'custom_books_v4';
+  static const _keyExtraDialoguesPrefix = 'extra_dialogues_';
+  static const _keyExtraWordsPrefix = 'extra_words_';
+  static const _keyRecentBooksV4 = 'recent_books_v4';
+  static const _keyFlashcardMasteredV4 = 'flashcard_mastered_v4';
+
+  SharedPreferences? _prefs;
+  Map<int, LessonStage> _curatedStages = {};
+
+  Future<void> init() async {
+    _prefs ??= await SharedPreferences.getInstance();
+    await _loadCuratedStages180();
+
+    // Refresh Stage 1 from audited stages_180.json (keeps appended Stage 2+ intact!)
+    if ((_prefs?.getInt(_keyStageDictVer) ?? 0) < 3) {
+      for (final k in (_prefs?.getKeys() ?? <String>{}).toList()) {
+        if (k.startsWith(_keyStagesPrefix)) {
+          final day = int.tryParse(k.replaceFirst(_keyStagesPrefix, ''));
+          final curated = day != null ? _curatedStages[day] : null;
+          if (curated != null) {
+            final raw = _prefs?.getString(k);
+            if (raw != null && raw.isNotEmpty) {
+              try {
+                final list = (jsonDecode(raw) as List<dynamic>)
+                    .map((e) => LessonStage.fromJson(e as Map<String, dynamic>))
+                    .toList();
+                final stage1Completed =
+                    list.isNotEmpty ? list.first.completed : false;
+                final extraStages =
+                    list.where((s) => s.stageIndex > 1).toList();
+                final merged = [
+                  curated.copyWith(completed: stage1Completed),
+                  ...extraStages,
+                ];
+                await saveStagesForDay(day!, merged);
+              } catch (_) {
+                await _prefs?.remove(k);
+              }
+            }
+          }
+        }
+      }
+      await _prefs?.setInt(_keyStageDictVer, 3);
+    }
+
+    // Seed persistent learned words from any previously completed stages on first upgrade
+    if (_prefs?.getStringList(_keyLearnedWords) == null) {
+      final seeded = <String>{};
+      for (final k in (_prefs?.getKeys() ?? <String>{}).toList()) {
+        if (k.startsWith(_keyStagesPrefix)) {
+          final raw = _prefs?.getString(k);
+          if (raw == null || raw.isEmpty) continue;
+          try {
+            final list = (jsonDecode(raw) as List<dynamic>)
+                .map((e) => LessonStage.fromJson(e as Map<String, dynamic>));
+            for (final st in list) {
+              if (!st.completed) continue;
+              for (final w in st.words) {
+                for (final tok in extractWords(w.word)) {
+                  seeded.add(tok);
+                }
+              }
+              for (final s in st.sentences) {
+                for (final tok in extractWords(s.en)) {
+                  seeded.add(tok);
+                }
+              }
+            }
+          } catch (_) {}
+        }
+      }
+      if (seeded.isNotEmpty) {
+        await _prefs?.setStringList(_keyLearnedWords, seeded.toList()..sort());
+      }
+    }
+  }
+
+  static List<String> extractWords(String text) {
+    return text
+        .split(RegExp(r'\s+'))
+        .map((w) => w.trim().toLowerCase().replaceAll(RegExp(r"[^a-z'\-]"), ''))
+        .where((w) => w.isNotEmpty)
+        .toList();
+  }
+
+  Set<String> getLearnedWords() {
+    return (_prefs?.getStringList(_keyLearnedWords) ?? []).toSet();
+  }
+
+  Future<void> addLearnedWords(Iterable<String> words) async {
+    final current = getLearnedWords();
+    bool changed = false;
+    for (final raw in words) {
+      for (final tok in extractWords(raw)) {
+        if (current.add(tok)) changed = true;
+      }
+    }
+    if (changed) {
+      await _prefs?.setStringList(_keyLearnedWords, current.toList()..sort());
+    }
+  }
+
+  Future<void> _loadCuratedStages180() async {
+    if (_curatedStages.isNotEmpty) return;
+    final raw = await rootBundle.loadString('assets/data/stages_180.json');
+    final map = jsonDecode(raw) as Map<String, dynamic>;
+    _curatedStages = {
+      for (final e in map.entries)
+        int.parse(e.key): LessonStage.fromJson(e.value as Map<String, dynamic>),
+    };
+  }
+
+  Future<List<Lesson>> loadCurriculum() async {
+    final raw = await rootBundle.loadString('assets/data/curriculum.json');
+    final list = jsonDecode(raw) as List<dynamic>;
+    final month1 =
+        list.map((e) => Lesson.fromJson(e as Map<String, dynamic>)).toList();
+    final months2To6 = Roadmap180.buildMonths2To6();
+    final custom = getCustomLessons();
+    return [...month1, ...months2To6, ...custom];
+  }
+
+  LessonStage _defaultStageFor(Lesson lesson) {
+    return _curatedStages[lesson.day] ?? Roadmap180.buildDefaultStage1(lesson);
+  }
+
+  // ---- Stages per Day (APPEND forever, NEVER overwrite old stages!) ----
+
+  List<LessonStage> getStagesForLesson(Lesson lesson) {
+    final raw = _prefs?.getString('$_keyStagesPrefix${lesson.day}');
+    if (raw == null || raw.isEmpty) {
+      return [_defaultStageFor(lesson)];
+    }
+    try {
+      final list = jsonDecode(raw) as List<dynamic>;
+      final parsed = list
+          .map((e) => LessonStage.fromJson(e as Map<String, dynamic>))
+          .toList();
+      return parsed.isEmpty ? [_defaultStageFor(lesson)] : parsed;
+    } catch (_) {
+      return [_defaultStageFor(lesson)];
+    }
+  }
+
+  Future<void> saveStagesForDay(int day, List<LessonStage> stages) async {
+    final raw = jsonEncode(stages.map((e) => e.toJson()).toList());
+    await _prefs?.setString('$_keyStagesPrefix$day', raw);
+  }
+
+  Future<List<LessonStage>> appendStageForLesson(
+    Lesson lesson,
+    LessonStage newStage,
+  ) async {
+    final existing = getStagesForLesson(lesson);
+    final updated = [...existing, newStage];
+    await saveStagesForDay(lesson.day, updated);
+    return updated;
+  }
+
+  Future<void> markStageCompleted(Lesson lesson, int stageIndex) async {
+    final stages = getStagesForLesson(lesson);
+    final updated = stages
+        .map((s) => s.stageIndex == stageIndex ? s.copyWith(completed: true) : s)
+        .toList();
+    await saveStagesForDay(lesson.day, updated);
+    await recordStudyToday();
+    await markDayCompleted(lesson.day);
+  }
+
+  // ---- Boss Challenge (今日大通关) ----
+
+  Set<int> getBossPassedDays() {
+    final list = _prefs?.getStringList(_keyBossDays) ?? [];
+    return list.map((e) => int.tryParse(e) ?? 0).where((e) => e > 0).toSet();
+  }
+
+  Future<void> markBossPassed(int day) async {
+    final set = getBossPassedDays()..add(day);
+    await _prefs?.setStringList(
+      _keyBossDays,
+      set.map((e) => e.toString()).toList(),
+    );
+    await markDayCompleted(day);
+    await recordStudyToday();
+  }
+
+  // ---- Spiral Review Stations (3-day / 10-day / 30-day) ----
+
+  Set<String> getCompletedReviewStations() {
+    return (_prefs?.getStringList(_keyReviewStationsDone) ?? []).toSet();
+  }
+
+  Future<void> markReviewStationCompleted(String stationId) async {
+    final set = getCompletedReviewStations()..add(stationId);
+    await _prefs?.setStringList(_keyReviewStationsDone, set.toList());
+    await recordStudyToday();
+  }
+
+  List<LessonStage> getReviewStationAiStages(String stationId) {
+    final raw = _prefs?.getString('$_keyReviewStationStagesPrefix$stationId');
+    if (raw == null || raw.isEmpty) return [];
+    try {
+      final list = jsonDecode(raw) as List<dynamic>;
+      return list
+          .map((e) => LessonStage.fromJson(e as Map<String, dynamic>))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> appendReviewStationAiStage(
+      String stationId, LessonStage stage) async {
+    final list = getReviewStationAiStages(stationId)..add(stage);
+    await _prefs?.setString(
+      '$_keyReviewStationStagesPrefix$stationId',
+      jsonEncode(list.map((e) => e.toJson()).toList()),
+    );
+  }
+
+  // ---- Persistent AI Chat History per Day / Free Chat ----
+
+  List<ChatMessage> getChatHistory(String sessionKey) {
+    final raw = _prefs?.getString('$_keyChatHistoryPrefix$sessionKey');
+    if (raw == null || raw.isEmpty) return [];
+    try {
+      final list = jsonDecode(raw) as List<dynamic>;
+      return list
+          .map((e) => ChatMessage.fromJson(e as Map<String, dynamic>))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> saveChatHistory(
+      String sessionKey, List<ChatMessage> messages) async {
+    final trimmed = messages.length > 60
+        ? messages.sublist(messages.length - 60)
+        : messages;
+    await _prefs?.setString(
+      '$_keyChatHistoryPrefix$sessionKey',
+      jsonEncode(trimmed.map((e) => e.toJson()).toList()),
+    );
+  }
+
+  Future<void> clearChatHistory(String sessionKey) async {
+    await _prefs?.remove('$_keyChatHistoryPrefix$sessionKey');
+  }
+
+  // ---- Streak Calendar ----
+
+  String _dateKey(DateTime dt) =>
+      '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
+
+  Set<String> getStreakDates() {
+    return (_prefs?.getStringList(_keyStreakDates) ?? []).toSet();
+  }
+
+  bool get studiedToday => getStreakDates().contains(_dateKey(DateTime.now()));
+
+  Future<void> recordStudyToday() async {
+    final set = getStreakDates()..add(_dateKey(DateTime.now()));
+    await _prefs?.setStringList(_keyStreakDates, set.toList()..sort());
+  }
+
+  int getCurrentStreak() {
+    final dates = getStreakDates();
+    if (dates.isEmpty) return 0;
+    var cursor = DateTime.now();
+    if (!dates.contains(_dateKey(cursor))) {
+      cursor = cursor.subtract(const Duration(days: 1));
+      if (!dates.contains(_dateKey(cursor))) return 0;
+    }
+    int count = 0;
+    while (dates.contains(_dateKey(cursor))) {
+      count++;
+      cursor = cursor.subtract(const Duration(days: 1));
+    }
+    return count;
+  }
+
+  // ---- Mistake Book (永久留痕，按天记录) ----
+
+  List<MistakeItem> getMistakes() {
+    final raw = _prefs?.getString(_keyMistakes);
+    if (raw == null || raw.isEmpty) return [];
+    try {
+      final list = jsonDecode(raw) as List<dynamic>;
+      return list
+          .map((e) => MistakeItem.fromJson(e as Map<String, dynamic>))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> saveMistakes(List<MistakeItem> items) async {
+    await _prefs?.setString(
+      _keyMistakes,
+      jsonEncode(items.map((e) => e.toJson()).toList()),
+    );
+  }
+
+  Future<void> addMistake({
+    required int lessonDay,
+    required String type,
+    required String promptZh,
+    required String targetEn,
+    List<String> options = const [],
+  }) async {
+    final cleanTarget = targetEn.trim();
+    if (cleanTarget.isEmpty) return;
+    final list = getMistakes();
+    final today = _dateKey(DateTime.now());
+    final idx = list.indexWhere(
+      (m) =>
+          m.lessonDay == lessonDay &&
+          m.type == type &&
+          m.targetEn.toLowerCase() == cleanTarget.toLowerCase(),
+    );
+    if (idx != -1) {
+      list[idx] = list[idx].copyWith(
+        consecutiveCorrect: 0,
+        wrongCount: list[idx].wrongCount + 1,
+        lastWrongDate: today,
+      );
+    } else {
+      list.insert(
+        0,
+        MistakeItem(
+          id: DateTime.now().microsecondsSinceEpoch.toString(),
+          lessonDay: lessonDay,
+          type: type,
+          promptZh: promptZh,
+          targetEn: cleanTarget,
+          options: options,
+          consecutiveCorrect: 0,
+          wrongCount: 1,
+          lastWrongDate: today,
+          createdAt: DateTime.now(),
+        ),
+      );
+    }
+    await saveMistakes(list);
+  }
+
+  Future<void> recordMistakeAttempt(String id, bool correct) async {
+    final list = getMistakes();
+    final idx = list.indexWhere((m) => m.id == id);
+    if (idx != -1) {
+      final today = _dateKey(DateTime.now());
+      list[idx] = list[idx].copyWith(
+        consecutiveCorrect: correct ? list[idx].consecutiveCorrect + 1 : 0,
+        wrongCount: correct ? list[idx].wrongCount : list[idx].wrongCount + 1,
+        lastWrongDate: correct ? list[idx].lastWrongDate : today,
+      );
+      await saveMistakes(list);
+    }
+  }
+
+  Future<void> deleteMistake(String id) async {
+    final list = getMistakes()..removeWhere((m) => m.id == id);
+    await saveMistakes(list);
+  }
+
+  // ---- Custom Lessons ----
+
+  List<Lesson> getCustomLessons() {
+    final raw = _prefs?.getString(_keyCustomLessons);
+    if (raw == null || raw.isEmpty) return [];
+    try {
+      final list = jsonDecode(raw) as List<dynamic>;
+      return list
+          .map((e) => Lesson.fromJson(e as Map<String, dynamic>))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> addCustomLesson(Lesson lesson) async {
+    final current = getCustomLessons()..add(lesson);
+    final raw = jsonEncode(current
+        .map((l) => {
+              'day': l.day,
+              'week': l.week,
+              'weekTitle': l.weekTitle,
+              'title': l.title,
+              'subtitle': l.subtitle,
+              'level': l.level,
+              'isReviewDay': l.isReviewDay,
+              'scenarioTitle': l.scenarioTitle,
+              'scenarioRole': l.scenarioRole,
+              'scenarioPrompt': l.scenarioPrompt,
+              'goalZh': l.goalZh,
+              'goalEn': l.goalEn,
+              'openingLineEn': l.openingLineEn,
+              'openingLineZh': l.openingLineZh,
+              'chunks': l.chunks
+                  .map((c) => {
+                        'en': c.en,
+                        'zh': c.zh,
+                        'tip': c.tip,
+                        'exampleEn': c.exampleEn,
+                        'exampleZh': c.exampleZh,
+                      })
+                  .toList(),
+            })
+        .toList());
+    await _prefs?.setString(_keyCustomLessons, raw);
+  }
+
+  // ---- Completed Days & Phrase Cards & Settings ----
+
+  Set<int> getCompletedDays() {
+    final list = _prefs?.getStringList(_keyCompletedDays) ?? [];
+    return list.map((e) => int.tryParse(e) ?? 0).where((e) => e > 0).toSet();
+  }
+
+  Future<void> markDayCompleted(int day) async {
+    final set = getCompletedDays()..add(day);
+    await _prefs?.setStringList(
+      _keyCompletedDays,
+      set.map((e) => e.toString()).toList(),
+    );
+  }
+
+  List<PhraseCard> getPhraseCards() {
+    final raw = _prefs?.getString(_keyPhraseCards);
+    if (raw == null || raw.isEmpty) return [];
+    final list = jsonDecode(raw) as List<dynamic>;
+    return list
+        .map((e) => PhraseCard.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<void> savePhraseCards(List<PhraseCard> cards) async {
+    final raw = jsonEncode(cards.map((e) => e.toJson()).toList());
+    await _prefs?.setString(_keyPhraseCards, raw);
+  }
+
+  Future<bool> addPhraseCard({
+    required String enText,
+    required String zhText,
+    required String tag,
+    String note = '',
+  }) async {
+    final cleanEn = enText.trim();
+    if (cleanEn.isEmpty) return false;
+    final cards = getPhraseCards();
+    final exists =
+        cards.any((c) => c.enText.toLowerCase() == cleanEn.toLowerCase());
+    if (exists) return false;
+
+    final now = DateTime.now();
+    cards.insert(
+      0,
+      PhraseCard(
+        id: now.microsecondsSinceEpoch.toString(),
+        enText: cleanEn,
+        zhText: zhText.trim(),
+        tag: tag,
+        note: note.trim(),
+        nextReviewAt: now,
+        createdAt: now,
+      ),
+    );
+    await savePhraseCards(cards);
+    return true;
+  }
+
+  Future<void> updatePhraseCard(PhraseCard updated) async {
+    final cards = getPhraseCards();
+    final idx = cards.indexWhere((c) => c.id == updated.id);
+    if (idx != -1) {
+      cards[idx] = updated;
+      await savePhraseCards(cards);
+    }
+  }
+
+  Future<void> deletePhraseCard(String id) async {
+    final cards = getPhraseCards()..removeWhere((c) => c.id == id);
+    await savePhraseCards(cards);
+  }
+
+  AppSettings getSettings() {
+    final raw = _prefs?.getString(_keySettings);
+    if (raw == null || raw.isEmpty) return const AppSettings();
+    try {
+      return AppSettings.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+    } catch (_) {
+      return const AppSettings();
+    }
+  }
+
+  Future<void> saveSettings(AppSettings settings) async {
+    await _prefs?.setString(_keySettings, jsonEncode(settings.toJson()));
+  }
+
+  // ---- V4.0 Multi-Book Progress, Custom Courses, Flashcards & 1-Tap Cross-Device Sync ----
+
+  Set<String> getCompletedNodes() {
+    return (_prefs?.getStringList(_keyCompletedNodesV4) ?? []).toSet();
+  }
+
+  Future<void> markNodeCompleted(String nodeId, {Iterable<String> words = const []}) async {
+    final set = getCompletedNodes()..add(nodeId);
+    await _prefs?.setStringList(_keyCompletedNodesV4, set.toList());
+    if (words.isNotEmpty) {
+      await addLearnedWords(words);
+    }
+    await recordStudyToday();
+  }
+
+  List<String> getRecentBookIds() {
+    return _prefs?.getStringList(_keyRecentBooksV4) ?? ['social_core'];
+  }
+
+  Future<void> recordRecentBook(String bookId) async {
+    final list = getRecentBookIds()..remove(bookId);
+    list.insert(0, bookId);
+    await _prefs?.setStringList(_keyRecentBooksV4, list.take(12).toList());
+  }
+
+  List<CourseBook> getCustomCourseBooks() {
+    final raw = _prefs?.getString(_keyCustomBooksV4);
+    if (raw == null || raw.isEmpty) return [];
+    try {
+      final list = jsonDecode(raw) as List<dynamic>;
+      return list
+          .map((e) => CourseBook.fromJson(e as Map<String, dynamic>))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> addCustomCourseBook(CourseBook book) async {
+    final list = getCustomCourseBooks()..removeWhere((b) => b.id == book.id);
+    list.insert(0, book);
+    await _prefs?.setString(
+      _keyCustomBooksV4,
+      jsonEncode(list.map((e) => e.toJson()).toList()),
+    );
+  }
+
+  List<StageWord> getExtraWordsForLesson(String lessonId) {
+    final raw = _prefs?.getString('$_keyExtraWordsPrefix$lessonId');
+    if (raw == null || raw.isEmpty) return [];
+    try {
+      return (jsonDecode(raw) as List<dynamic>)
+          .map((e) => StageWord.fromJson(e as Map<String, dynamic>))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> appendExtraWordsForLesson(
+      String lessonId, List<StageWord> words) async {
+    final all = [...getExtraWordsForLesson(lessonId), ...words];
+    await _prefs?.setString(
+      '$_keyExtraWordsPrefix$lessonId',
+      jsonEncode(all.map((e) => e.toJson()).toList()),
+    );
+  }
+
+  List<DialogueScript> getExtraDialoguesForLesson(String lessonId) {
+    final raw = _prefs?.getString('$_keyExtraDialoguesPrefix$lessonId');
+    if (raw == null || raw.isEmpty) return [];
+    try {
+      return (jsonDecode(raw) as List<dynamic>)
+          .map((e) => DialogueScript.fromJson(e as Map<String, dynamic>))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> appendExtraDialogueForLesson(
+      String lessonId, DialogueScript script) async {
+    final all = [...getExtraDialoguesForLesson(lessonId), script];
+    await _prefs?.setString(
+      '$_keyExtraDialoguesPrefix$lessonId',
+      jsonEncode(all.map((e) => e.toJson()).toList()),
+    );
+  }
+
+  Set<String> getMasteredFlashcards() {
+    return (_prefs?.getStringList(_keyFlashcardMasteredV4) ?? []).toSet();
+  }
+
+  Future<void> toggleFlashcardMastered(String word, bool mastered) async {
+    final set = getMasteredFlashcards();
+    final key = word.trim().toLowerCase();
+    if (mastered) {
+      set.add(key);
+    } else {
+      set.remove(key);
+    }
+    await _prefs?.setStringList(_keyFlashcardMasteredV4, set.toList());
+  }
+
+  /// Generates a 1-tap copy-paste string token containing API keys + settings + core progress
+  /// so moving between Android Tablet and iPhone takes 1 second via WeChat/clipboard!
+  String exportQuickSyncToken() {
+    final payload = {
+      't': 'echopop_v4_sync',
+      'settings': getSettings().toJson(includeKeys: true),
+      'completedNodes': getCompletedNodes().toList(),
+      'learnedWords': getLearnedWords().toList(),
+      'streakDates': getStreakDates().toList(),
+    };
+    final bytes = utf8.encode(jsonEncode(payload));
+    return 'ECHOPOP4:${base64UrlEncode(bytes)}';
+  }
+
+  Map<int, LessonStage> get curatedStages180 => _curatedStages;
+
+  Future<bool> importQuickSyncToken(String rawToken) async {
+    var clean = rawToken.trim();
+    final idx = clean.indexOf('ECHOPOP4:');
+    if (idx == -1) return false;
+    clean = clean.substring(idx + 'ECHOPOP4:'.length).trim();
+    final spaceIdx = clean.indexOf(RegExp(r'\s'));
+    if (spaceIdx != -1) clean = clean.substring(0, spaceIdx);
+    final decoded = jsonDecode(utf8.decode(base64Url.decode(clean)))
+        as Map<String, dynamic>;
+    if (decoded['t'] != 'echopop_v4_sync') return false;
+    await importSmartMergedData(decoded);
+    return true;
+  }
+
+  /// Smart Bidirectional Union Merge for Wi-Fi LAN Sync (Tablet <-> iPhone):
+  /// Combines progress from BOTH devices without losing either side's study records or API keys!
+  Future<void> importSmartMergedData(Map<String, dynamic> remote) async {
+    final localSettings = getSettings();
+    if (remote['settings'] is Map<String, dynamic>) {
+      final remSet =
+          AppSettings.fromJson(remote['settings'] as Map<String, dynamic>);
+      final mergedSettings = localSettings.copyWith(
+        apiKey: localSettings.apiKey.isNotEmpty
+            ? localSettings.apiKey
+            : remSet.apiKey,
+        sttApiKey: localSettings.sttApiKey.isNotEmpty
+            ? localSettings.sttApiKey
+            : remSet.sttApiKey,
+        sttApiUrl: localSettings.hasSttKey
+            ? localSettings.sttApiUrl
+            : remSet.sttApiUrl,
+        sttModel: localSettings.hasSttKey
+            ? localSettings.sttModel
+            : remSet.sttModel,
+      );
+      await saveSettings(mergedSettings);
+    }
+
+    Future<void> unionStringSet(String prefKey, dynamic remoteList,
+        Iterable<String> localValues) async {
+      if (remoteList is! List) return;
+      final merged = <String>{
+        ...localValues,
+        ...remoteList.map((e) => e.toString()),
+      };
+      await _prefs?.setStringList(prefKey, merged.toList()..sort());
+    }
+
+    await unionStringSet(
+      _keyCompletedDays,
+      remote['completedDays'],
+      getCompletedDays().map((e) => e.toString()),
+    );
+    await unionStringSet(
+      _keyBossDays,
+      remote['bossDays'],
+      getBossPassedDays().map((e) => e.toString()),
+    );
+    await unionStringSet(
+      _keyReviewStationsDone,
+      remote['reviewStationsDone'],
+      getCompletedReviewStations(),
+    );
+    await unionStringSet(
+      _keyStreakDates,
+      remote['streakDates'],
+      getStreakDates(),
+    );
+    await unionStringSet(
+      _keyLearnedWords,
+      remote['learnedWords'],
+      getLearnedWords(),
+    );
+    await unionStringSet(
+      _keyCompletedNodesV4,
+      remote['completedNodes'],
+      getCompletedNodes(),
+    );
+    await unionStringSet(
+      _keyFlashcardMasteredV4,
+      remote['flashcardMastered'],
+      getMasteredFlashcards(),
+    );
+
+    if (remote['customBooksV4'] is List) {
+      final existing = getCustomCourseBooks();
+      final byId = {for (final b in existing) b.id: b};
+      for (final raw in (remote['customBooksV4'] as List)) {
+        if (raw is Map<String, dynamic>) {
+          final book = CourseBook.fromJson(raw);
+          byId[book.id] = book;
+        }
+      }
+      await _prefs?.setString(
+        _keyCustomBooksV4,
+        jsonEncode(byId.values.map((e) => e.toJson()).toList()),
+      );
+    }
+
+    if (remote['mistakes'] is List) {
+      final localMistakes = getMistakes();
+      final map = {
+        for (final m in localMistakes)
+          '${m.lessonDay}_${m.type}_${m.targetEn.toLowerCase()}': m,
+      };
+      for (final raw in (remote['mistakes'] as List)) {
+        if (raw is Map<String, dynamic>) {
+          final remM = MistakeItem.fromJson(raw);
+          final k =
+              '${remM.lessonDay}_${remM.type}_${remM.targetEn.toLowerCase()}';
+          final cur = map[k];
+          if (cur == null) {
+            map[k] = remM;
+          } else {
+            map[k] = cur.copyWith(
+              consecutiveCorrect: cur.consecutiveCorrect > remM.consecutiveCorrect
+                  ? cur.consecutiveCorrect
+                  : remM.consecutiveCorrect,
+              wrongCount: cur.wrongCount > remM.wrongCount
+                  ? cur.wrongCount
+                  : remM.wrongCount,
+            );
+          }
+        }
+      }
+      await saveMistakes(map.values.toList());
+    }
+
+    if (remote['phraseCards'] is List) {
+      final localCards = getPhraseCards();
+      final byEn = {
+        for (final c in localCards) c.enText.toLowerCase(): c,
+      };
+      for (final raw in (remote['phraseCards'] as List)) {
+        if (raw is Map<String, dynamic>) {
+          final remC = PhraseCard.fromJson(raw);
+          byEn.putIfAbsent(remC.enText.toLowerCase(), () => remC);
+        }
+      }
+      await savePhraseCards(byEn.values.toList());
+    }
+  }
+
+  // ---- Full Export / Import for ZIP Backup ----
+
+  Map<String, dynamic> exportAllData({bool includeApiKeys = false}) {
+    final stagesMap = <String, dynamic>{};
+    final chatsMap = <String, dynamic>{};
+    final revStagesMap = <String, dynamic>{};
+    for (final k in _prefs?.getKeys() ?? <String>{}) {
+      if (k.startsWith(_keyStagesPrefix)) {
+        final raw = _prefs?.getString(k);
+        if (raw != null) stagesMap[k] = jsonDecode(raw);
+      } else if (k.startsWith(_keyChatHistoryPrefix)) {
+        final raw = _prefs?.getString(k);
+        if (raw != null) chatsMap[k] = jsonDecode(raw);
+      } else if (k.startsWith(_keyReviewStationStagesPrefix)) {
+        final raw = _prefs?.getString(k);
+        if (raw != null) revStagesMap[k] = jsonDecode(raw);
+      }
+    }
+
+    return {
+      'version': 4,
+      'exportedAt': DateTime.now().toIso8601String(),
+      'settings': getSettings().toJson(includeKeys: includeApiKeys),
+      'completedDays': getCompletedDays().toList(),
+      'bossDays': getBossPassedDays().toList(),
+      'reviewStationsDone': getCompletedReviewStations().toList(),
+      'streakDates': getStreakDates().toList(),
+      'learnedWords': getLearnedWords().toList(),
+      'completedNodes': getCompletedNodes().toList(),
+      'customBooksV4': getCustomCourseBooks().map((e) => e.toJson()).toList(),
+      'flashcardMastered': getMasteredFlashcards().toList(),
+      'mistakes': getMistakes().map((e) => e.toJson()).toList(),
+      'phraseCards': getPhraseCards().map((e) => e.toJson()).toList(),
+      'customLessons': _prefs?.getString(_keyCustomLessons),
+      'stages': stagesMap,
+      'chats': chatsMap,
+      'reviewStages': revStagesMap,
+    };
+  }
+
+  Future<void> importAllData(Map<String, dynamic> data) async {
+    final currentSettings = getSettings();
+    if (data['settings'] is Map<String, dynamic>) {
+      var imported = AppSettings.fromJson(data['settings'] as Map<String, dynamic>);
+      if (imported.apiKey.isEmpty && currentSettings.apiKey.isNotEmpty) {
+        imported = imported.copyWith(apiKey: currentSettings.apiKey);
+      }
+      if (imported.sttApiKey.isEmpty && currentSettings.sttApiKey.isNotEmpty) {
+        imported = imported.copyWith(sttApiKey: currentSettings.sttApiKey);
+      }
+      await saveSettings(imported);
+    }
+
+    if (data['completedDays'] is List) {
+      await _prefs?.setStringList(
+        _keyCompletedDays,
+        (data['completedDays'] as List).map((e) => e.toString()).toList(),
+      );
+    }
+    if (data['bossDays'] is List) {
+      await _prefs?.setStringList(
+        _keyBossDays,
+        (data['bossDays'] as List).map((e) => e.toString()).toList(),
+      );
+    }
+    if (data['streakDates'] is List) {
+      await _prefs?.setStringList(
+        _keyStreakDates,
+        (data['streakDates'] as List).map((e) => e.toString()).toList(),
+      );
+    }
+    if (data['learnedWords'] is List) {
+      await _prefs?.setStringList(
+        _keyLearnedWords,
+        (data['learnedWords'] as List).map((e) => e.toString()).toList(),
+      );
+    }
+    if (data['completedNodes'] is List) {
+      final merged = {
+        ...getCompletedNodes(),
+        ...(data['completedNodes'] as List).map((e) => e.toString()),
+      };
+      await _prefs?.setStringList(_keyCompletedNodesV4, merged.toList());
+    }
+    if (data['customBooksV4'] is List) {
+      await _prefs?.setString(_keyCustomBooksV4, jsonEncode(data['customBooksV4']));
+    }
+    if (data['flashcardMastered'] is List) {
+      await _prefs?.setStringList(
+        _keyFlashcardMasteredV4,
+        (data['flashcardMastered'] as List).map((e) => e.toString()).toList(),
+      );
+    }
+    if (data['mistakes'] is List) {
+      await _prefs?.setString(_keyMistakes, jsonEncode(data['mistakes']));
+    }
+    if (data['phraseCards'] is List) {
+      await _prefs?.setString(_keyPhraseCards, jsonEncode(data['phraseCards']));
+    }
+    if (data['customLessons'] is String) {
+      await _prefs?.setString(_keyCustomLessons, data['customLessons'] as String);
+    }
+    if (data['stages'] is Map) {
+      final map = data['stages'] as Map;
+      for (final entry in map.entries) {
+        await _prefs?.setString(entry.key.toString(), jsonEncode(entry.value));
+      }
+    }
+    if (data['reviewStationsDone'] is List) {
+      await _prefs?.setStringList(
+        _keyReviewStationsDone,
+        (data['reviewStationsDone'] as List).map((e) => e.toString()).toList(),
+      );
+    }
+    if (data['chats'] is Map) {
+      final map = data['chats'] as Map;
+      for (final entry in map.entries) {
+        await _prefs?.setString(entry.key.toString(), jsonEncode(entry.value));
+      }
+    }
+    if (data['reviewStages'] is Map) {
+      final map = data['reviewStages'] as Map;
+      for (final entry in map.entries) {
+        await _prefs?.setString(entry.key.toString(), jsonEncode(entry.value));
+      }
+    }
+  }
+}

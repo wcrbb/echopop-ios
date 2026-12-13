@@ -1,0 +1,67 @@
+name: Build iOS Unsigned IPA (开口说 EchoPop)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  build-ipa:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter Stable
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Install Flutter dependencies
+        run: |
+          flutter --version
+          flutter pub get
+
+      - name: Build Unsigned Release iOS App
+        run: |
+          set -o pipefail
+          if ! flutter build ios --release --no-codesign --build-name=4.0.0 --build-number=20 2>&1 | tee build.log; then
+            echo "### Flutter iOS 编译错误明细" >> $GITHUB_STEP_SUMMARY
+            echo '```text' >> $GITHUB_STEP_SUMMARY
+            grep -E "Error:|error:|fatal error:" build.log | head -n 50 >> $GITHUB_STEP_SUMMARY || tail -n 60 build.log >> $GITHUB_STEP_SUMMARY
+            echo '```' >> $GITHUB_STEP_SUMMARY
+            exit 1
+          fi
+
+      - name: Package Payload into 开口说-iOS-v4.0.ipa (适配万能签/全能签)
+        run: |
+          /usr/libexec/PlistBuddy -c "Print :CFBundleDisplayName" build/ios/iphoneos/Runner.app/Info.plist
+          mkdir -p dist/Payload
+          cp -R build/ios/iphoneos/Runner.app dist/Payload/
+          cd dist
+          zip -qry "开口说-iOS-v4.0.ipa" Payload
+          ls -lh "开口说-iOS-v4.0.ipa"
+
+      - name: Upload 开口说-iOS-v4.0.ipa to Actions Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: echopop-ios-v4.0-ipa
+          path: dist/开口说-iOS-v4.0.ipa
+          if-no-files-found: error
+
+      - name: Publish Direct Download IPA to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        with:
+          tag_name: v4.0.0
+          name: "开口说 EchoPop V4.0 (iOS 未签名 IPA · 万能签直装)"
+          body: "iPhone / iPad 直接点击下方 `开口说-iOS-v4.0.ipa` 下载，导入万能签/全能签签名即可本地安装使用；支持同一 Wi-Fi 下与安卓平板一键双向同步学习进度。"
+          files: dist/开口说-iOS-v4.0.ipa
+          overwrite_files: true
