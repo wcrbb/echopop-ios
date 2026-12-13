@@ -921,6 +921,56 @@ class VoiceService {
     return dp[m][n];
   }
 
+  /// Computes a smooth continuous 0.0 .. 1.0 pronunciation similarity score
+  /// between a target word and a recognized word, eliminating harsh 0-or-100 extremes!
+  double _wordSimilarityScore(
+    String target,
+    String recognized, {
+    required String tolerance,
+  }) {
+    if (target.isEmpty || recognized.isEmpty) return 0.0;
+    if (target == recognized) return 1.0;
+
+    for (final group in _homophoneAndNearSoundGroups) {
+      if (group.contains(target) && group.contains(recognized)) return 0.96;
+    }
+
+    final maxLen = max(target.length, recognized.length);
+    final rawDist = _editDistance(target, recognized);
+    final rawSim = (1.0 - (rawDist / maxLen)).clamp(0.0, 1.0);
+
+    final pTarget = _phoneticSkeleton(target);
+    final pRec = _phoneticSkeleton(recognized);
+    double fineSim = rawSim;
+    if (pTarget.isNotEmpty && pRec.isNotEmpty) {
+      final pMax = max(pTarget.length, pRec.length);
+      final pDist = _editDistance(pTarget, pRec);
+      fineSim = (1.0 - (pDist / pMax)).clamp(0.0, 1.0);
+    }
+
+    final cTarget = _phoneticSkeleton(target, coarse: true);
+    final cRec = _phoneticSkeleton(recognized, coarse: true);
+    double coarseSim = fineSim;
+    if (cTarget.isNotEmpty && cRec.isNotEmpty) {
+      final cMax = max(cTarget.length, cRec.length);
+      final cDist = _editDistance(cTarget, cRec);
+      coarseSim = (1.0 - (cDist / cMax)).clamp(0.0, 1.0);
+    }
+
+    if (_wordsSoundEquivalent(target, recognized, tolerance: tolerance)) {
+      return (0.86 + rawSim * 0.12).clamp(0.86, 0.98);
+    }
+
+    // Smooth partial credit based on phonetic + coarse articulatory closeness
+    final blended = tolerance == 'strict'
+        ? (rawSim * 0.6 + fineSim * 0.4)
+        : (fineSim * 0.55 + coarseSim * 0.30 + rawSim * 0.15);
+
+    // Prevent completely unrelated words from getting artificially high scores
+    if (blended < 0.25) return blended * 0.6;
+    return (blended * 0.84).clamp(0.0, 0.84);
+  }
+
   PronunciationResult scorePronunciation({
     required String target,
     required String recognized,
@@ -942,9 +992,9 @@ class VoiceService {
         .toList();
 
     final isMultiWordSentence = targetWords.length >= 3;
-    int coreMatched = 0;
+    double coreScoreSum = 0.0;
     int coreTotal = 0;
-    int allMatched = 0;
+    double allScoreSum = 0.0;
     int allTotal = 0;
     final matches = <WordMatch>[];
 
@@ -964,17 +1014,28 @@ class VoiceService {
           .where((e) => e.isNotEmpty)
           .toList();
 
-      final ok = expandedRec.any(
-            (r) => _wordsSoundEquivalent(clean, r, tolerance: tolerance),
-          ) ||
-          (expandedParts.length > 1 &&
-              expandedParts.every(
-                (p) => expandedRec.any(
-                  (r) => _wordsSoundEquivalent(p, r, tolerance: tolerance),
-                ),
-              ));
+      double bestSim = 0.0;
+      for (final r in expandedRec) {
+        final s = _wordSimilarityScore(clean, r, tolerance: tolerance);
+        if (s > bestSim) bestSim = s;
+      }
 
-      if (ok) allMatched++;
+      if (expandedParts.length > 1 && expandedRec.isNotEmpty) {
+        double partsSum = 0.0;
+        for (final p in expandedParts) {
+          double pBest = 0.0;
+          for (final r in expandedRec) {
+            final s = _wordSimilarityScore(p, r, tolerance: tolerance);
+            if (s > pBest) pBest = s;
+          }
+          partsSum += pBest;
+        }
+        final partsAvg = partsSum / expandedParts.length;
+        if (partsAvg > bestSim) bestSim = partsAvg;
+      }
+
+      final matched = bestSim >= (tolerance == 'strict' ? 0.84 : 0.72);
+      allScoreSum += bestSim;
 
       // In sentences, weak unstressed function words (a/an/the/to/of) are often elided in natural connected speech
       final isWeakFiller = isMultiWordSentence &&
@@ -982,21 +1043,23 @@ class VoiceService {
           const {'a', 'an', 'the', 'to', 'of'}.contains(clean);
       if (!isWeakFiller) {
         coreTotal++;
-        if (ok) coreMatched++;
+        coreScoreSum += bestSim;
       }
 
-      matches.add(WordMatch(rawWord, ok));
+      matches.add(WordMatch(rawWord, matched));
     }
 
     int score;
     if (allTotal == 0) {
       score = 100;
+    } else if (expandedRec.isEmpty) {
+      score = 0;
     } else if (coreTotal > 0 && tolerance != 'strict') {
-      final coreScore = ((coreMatched / coreTotal) * 100).round();
-      final fullScore = ((allMatched / allTotal) * 100).round();
+      final coreScore = ((coreScoreSum / coreTotal) * 100).round();
+      final fullScore = ((allScoreSum / allTotal) * 100).round();
       score = max(coreScore, fullScore).clamp(0, 100);
     } else {
-      score = ((allMatched / allTotal) * 100).round().clamp(0, 100);
+      score = ((allScoreSum / allTotal) * 100).round().clamp(0, 100);
     }
 
     return PronunciationResult(

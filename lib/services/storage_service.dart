@@ -20,6 +20,8 @@ class StorageService {
   static const _keyCustomLessons = 'custom_lessons';
   static const _keyStagesPrefix = 'stages_day_';
   static const _keyMistakes = 'mistake_items';
+  static const _keyConsolidations = 'consolidations_v43';
+  static const _keyExtraPacksPrefix = 'extra_packs_v43_';
   static const _keyStreakDates = 'streak_dates';
   static const _keyStageDictVer = 'stage_dict_ver';
   static const _keyLearnedWords = 'learned_words';
@@ -389,6 +391,155 @@ class StorageService {
   Future<void> deleteMistake(String id) async {
     final list = getMistakes()..removeWhere((m) => m.id == id);
     await saveMistakes(list);
+  }
+
+  // ---- Consolidation Archive (🟢 待巩固：40~68分小瑕疵，与真正错题独立分离，按天折叠管理) ----
+
+  List<MistakeItem> getConsolidations() {
+    final raw = _prefs?.getString(_keyConsolidations);
+    if (raw == null || raw.isEmpty) return [];
+    try {
+      final list = jsonDecode(raw) as List<dynamic>;
+      return list
+          .map((e) => MistakeItem.fromJson(e as Map<String, dynamic>))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> saveConsolidations(List<MistakeItem> items) async {
+    await _prefs?.setString(
+      _keyConsolidations,
+      jsonEncode(items.map((e) => e.toJson()).toList()),
+    );
+  }
+
+  Future<void> addConsolidation({
+    required int lessonDay,
+    required String type,
+    required String promptZh,
+    required String targetEn,
+    List<String> options = const [],
+  }) async {
+    final cleanTarget = targetEn.trim();
+    if (cleanTarget.isEmpty) return;
+    final list = getConsolidations();
+    final today = _dateKey(DateTime.now());
+    final idx = list.indexWhere(
+      (m) =>
+          m.lessonDay == lessonDay &&
+          m.targetEn.toLowerCase() == cleanTarget.toLowerCase(),
+    );
+    if (idx != -1) {
+      list[idx] = list[idx].copyWith(
+        consecutiveCorrect: 0,
+        wrongCount: list[idx].wrongCount + 1,
+        lastWrongDate: today,
+      );
+    } else {
+      list.insert(
+        0,
+        MistakeItem(
+          id: 'c_${DateTime.now().microsecondsSinceEpoch}',
+          lessonDay: lessonDay,
+          type: type,
+          promptZh: promptZh,
+          targetEn: cleanTarget,
+          options: options,
+          consecutiveCorrect: 0,
+          wrongCount: 1,
+          lastWrongDate: today,
+          createdAt: DateTime.now(),
+        ),
+      );
+    }
+    await saveConsolidations(list);
+  }
+
+  Future<void> recordConsolidationAttempt(String id, bool correct) async {
+    final list = getConsolidations();
+    final idx = list.indexWhere((m) => m.id == id);
+    if (idx != -1) {
+      final today = _dateKey(DateTime.now());
+      list[idx] = list[idx].copyWith(
+        consecutiveCorrect: correct ? list[idx].consecutiveCorrect + 1 : 0,
+        wrongCount: correct ? list[idx].wrongCount : list[idx].wrongCount + 1,
+        lastWrongDate: correct ? list[idx].lastWrongDate : today,
+      );
+      await saveConsolidations(list);
+    }
+  }
+
+  Future<void> deleteConsolidation(String id) async {
+    final list = getConsolidations()..removeWhere((m) => m.id == id);
+    await saveConsolidations(list);
+  }
+
+  // ---- Standalone AI Appended Consolidation Packs per Lesson (Never mixed into main lesson!) ----
+
+  List<({String title, List<StageWord> words, DialogueScript dialogue})>
+      getExtraPacksForLesson(String lessonId) {
+    final raw = _prefs?.getString('$_keyExtraPacksPrefix$lessonId');
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        final list = jsonDecode(raw) as List<dynamic>;
+        return list.map((e) {
+          final m = e as Map<String, dynamic>;
+          return (
+            title: m['title'] as String? ?? 'AI 拓展巩固',
+            words: (m['words'] as List<dynamic>? ?? [])
+                .map((w) => StageWord.fromJson(w as Map<String, dynamic>))
+                .toList(),
+            dialogue: DialogueScript.fromJson(
+              (m['dialogue'] as Map<String, dynamic>? ?? {}),
+            ),
+          );
+        }).toList();
+      } catch (_) {}
+    }
+    // Backward compatibility with any previously appended extra dialogues
+    final legacyDlgs = getExtraDialoguesForLesson(lessonId);
+    final legacyWords = getExtraWordsForLesson(lessonId);
+    if (legacyDlgs.isEmpty) return [];
+    final perPack = legacyWords.isEmpty
+        ? 0
+        : (legacyWords.length / legacyDlgs.length).ceil();
+    final out = <({String title, List<StageWord> words, DialogueScript dialogue})>[];
+    for (int i = 0; i < legacyDlgs.length; i++) {
+      final start = i * perPack;
+      final end = (start + perPack).clamp(0, legacyWords.length);
+      out.add((
+        title: legacyDlgs[i].title,
+        words: start < legacyWords.length ? legacyWords.sublist(start, end) : [],
+        dialogue: legacyDlgs[i],
+      ));
+    }
+    return out;
+  }
+
+  Future<void> saveExtraPackForLesson({
+    required String lessonId,
+    required List<StageWord> words,
+    required DialogueScript dialogue,
+  }) async {
+    final existing = getExtraPacksForLesson(lessonId);
+    final updated = [
+      ...existing,
+      (title: dialogue.title, words: words, dialogue: dialogue),
+    ];
+    await _prefs?.setString(
+      '$_keyExtraPacksPrefix$lessonId',
+      jsonEncode(updated
+          .map((p) => {
+                'title': p.title,
+                'words': p.words.map((w) => w.toJson()).toList(),
+                'dialogue': p.dialogue.toJson(),
+              })
+          .toList()),
+    );
+    await appendExtraWordsForLesson(lessonId, words);
+    await appendExtraDialogueForLesson(lessonId, dialogue);
   }
 
   // ---- Custom Lessons ----

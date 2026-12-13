@@ -62,12 +62,25 @@ class _LearnTabState extends State<LearnTab> {
 
   bool _isLessonAllDone(CourseLesson l, Set<String> completed) {
     if (!completed.contains('${l.id}_words')) return false;
-    final extraDlgs = widget.storage.getExtraDialoguesForLesson(l.id);
-    final totalDlgs = l.dialogues.length + extraDlgs.length;
-    for (int i = 0; i < totalDlgs; i++) {
+    for (int i = 0; i < l.dialogues.length; i++) {
       if (!completed.contains('${l.id}_dlg_$i')) return false;
     }
     return true;
+  }
+
+  /// Strict step-by-step unlock: Lesson 0 is unlocked; Lesson K unlocks ONLY after Lesson K-1 is completed!
+  bool _isLessonUnlocked(CourseLesson lesson, Set<String> completed) {
+    final all = widget.activeBook.allLessons;
+    final idx = all.indexWhere((l) => l.id == lesson.id);
+    if (idx <= 0) return true;
+    return _isLessonAllDone(all[idx - 1], completed);
+  }
+
+  CourseLesson? _previousLessonOf(CourseLesson lesson) {
+    final all = widget.activeBook.allLessons;
+    final idx = all.indexWhere((l) => l.id == lesson.id);
+    if (idx > 0) return all[idx - 1];
+    return null;
   }
 
   CourseLesson? _findNextActiveLesson(Set<String> completed) {
@@ -94,12 +107,30 @@ class _LearnTabState extends State<LearnTab> {
   }
 
   Future<void> _openFullLesson(CourseLesson lesson) async {
+    final completed = widget.storage.getCompletedNodes();
+    if (!_isLessonUnlocked(lesson, completed)) {
+      FeedbackService.instance.wrong();
+      final prev = _previousLessonOf(lesson);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              prev != null
+                  ? '🔒 请先完成「${prev.title}」，再解锁学习「${lesson.title}」'
+                  : '🔒 请按顺序一步步解锁学习哦！',
+            ),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      return;
+    }
+
     FeedbackService.instance.select();
     widget.onLessonStudied(lesson);
-    final extraWords = widget.storage.getExtraWordsForLesson(lesson.id);
-    final extraDlgs = widget.storage.getExtraDialoguesForLesson(lesson.id);
     final nextLesson = _findLessonAfter(lesson);
 
+    // Main lesson ONLY loads its own clean core content — NEVER mixes in AI-appended packs!
     await Navigator.of(context).push(
       MaterialPageRoute(
         fullscreenDialog: true,
@@ -107,8 +138,8 @@ class _LearnTabState extends State<LearnTab> {
           lesson: lesson,
           nextLesson: nextLesson,
           kind: LiulishuoNodeKind.fullLesson,
-          extraWords: extraWords,
-          extraDialogues: extraDlgs,
+          extraWords: const [],
+          extraDialogues: const [],
           nodeId: '${lesson.id}_words',
           settings: widget.settings,
           storage: widget.storage,
@@ -127,52 +158,61 @@ class _LearnTabState extends State<LearnTab> {
     if (mounted) setState(() {});
   }
 
+  Future<void> _openStandaloneExtraPack(
+    CourseLesson lesson,
+    List<StageWord> packWords,
+    DialogueScript packDialogue,
+  ) async {
+    FeedbackService.instance.select();
+    widget.onLessonStudied(lesson);
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (_) => LiulishuoPlayerScreen(
+          lesson: lesson,
+          nextLesson: _findLessonAfter(lesson),
+          kind: LiulishuoNodeKind.fullLesson,
+          extraWords: packWords,
+          extraDialogues: [packDialogue],
+          extraOnlyRound: true,
+          nodeId: '${lesson.id}_words',
+          settings: widget.settings,
+          storage: widget.storage,
+          voice: widget.voice,
+          dictionary: widget.dictionary,
+          onCompleted: () {
+            widget.onLessonStudied(lesson);
+            widget.onDataChanged();
+          },
+          onStartNextLesson: (next) => _openFullLesson(next),
+        ),
+      ),
+    );
+    if (mounted) setState(() {});
+  }
+
   Future<void> _appendAiConsolidation(CourseLesson lesson) async {
     if (_appendingLessonId != null) return;
     FeedbackService.instance.tap();
     setState(() => _appendingLessonId = lesson.id);
     try {
-      final extraDlgs = widget.storage.getExtraDialoguesForLesson(lesson.id);
-      final nextIdx = lesson.dialogues.length + extraDlgs.length + 1;
+      final existingPacks = widget.storage.getExtraPacksForLesson(lesson.id);
+      final nextIdx = lesson.dialogues.length + existingPacks.length + 1;
       final generated = await _ai.generateExtraLessonDialogue(
         settings: widget.settings,
         lesson: lesson,
         nextDialogueIndex: nextIdx,
         learnedWords: widget.storage.getLearnedWords(),
       );
-      await widget.storage
-          .appendExtraWordsForLesson(lesson.id, generated.words);
-      await widget.storage
-          .appendExtraDialogueForLesson(lesson.id, generated.dialogue);
+      await widget.storage.saveExtraPackForLesson(
+        lessonId: lesson.id,
+        words: generated.words,
+        dialogue: generated.dialogue,
+      );
       widget.onDataChanged();
       if (!mounted) return;
       setState(() => _appendingLessonId = null);
-
-      // Directly launch the newly appended blind-box consolidation round!
-      await Navigator.of(context).push(
-        MaterialPageRoute(
-          fullscreenDialog: true,
-          builder: (_) => LiulishuoPlayerScreen(
-            lesson: lesson,
-            nextLesson: _findLessonAfter(lesson),
-            kind: LiulishuoNodeKind.fullLesson,
-            extraWords: generated.words,
-            extraDialogues: [generated.dialogue],
-            extraOnlyRound: true,
-            nodeId: '${lesson.id}_words',
-            settings: widget.settings,
-            storage: widget.storage,
-            voice: widget.voice,
-            dictionary: widget.dictionary,
-            onCompleted: () {
-              widget.onLessonStudied(lesson);
-              widget.onDataChanged();
-            },
-            onStartNextLesson: (next) => _openFullLesson(next),
-          ),
-        ),
-      );
-      if (mounted) setState(() {});
+      await _openStandaloneExtraPack(lesson, generated.words, generated.dialogue);
     } catch (e) {
       if (!mounted) return;
       setState(() => _appendingLessonId = null);
@@ -520,6 +560,7 @@ class _LearnTabState extends State<LearnTab> {
                               cs: cs,
                               lesson: lesson,
                               done: _isLessonAllDone(lesson, completed),
+                              unlocked: _isLessonUnlocked(lesson, completed),
                               isCurrent: currentLesson?.id == lesson.id,
                             ),
                             if (is180Main)
@@ -561,132 +602,197 @@ class _LearnTabState extends State<LearnTab> {
     );
   }
 
-  /// Full-width 1-card-per-day tile: tap ANYWHERE (including blank area!) to launch!
-  /// Never exposes internal words/dialogues on the surface!
+  /// Full-width 1-card-per-day tile:
+  /// - Strict step-by-step unlock (🔒 locked lessons cannot be skipped into!)
+  /// - Main lesson stays clean; any AI-appended consolidation packs appear as separate clickable pills below!
   Widget _buildCleanFullWidthLessonCard({
     required ColorScheme cs,
     required CourseLesson lesson,
     required bool done,
+    required bool unlocked,
     required bool isCurrent,
   }) {
     final appending = _appendingLessonId == lesson.id;
-    final extraCount = widget.storage.getExtraDialoguesForLesson(lesson.id).length;
+    final extraPacks = widget.storage.getExtraPacksForLesson(lesson.id);
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
-      child: Material(
-        color: isCurrent
-            ? const Color(0xFF28C76F).withValues(alpha: 0.1)
-            : (done ? cs.surfaceContainerLow : cs.surfaceContainerLowest),
-        borderRadius: BorderRadius.circular(20),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(20),
-          onTap: () => _openFullLesson(lesson),
-          child: Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-            decoration: BoxDecoration(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Material(
+            color: isCurrent
+                ? const Color(0xFF28C76F).withValues(alpha: 0.1)
+                : (done
+                    ? cs.surfaceContainerLow
+                    : (unlocked
+                        ? cs.surfaceContainerLowest
+                        : cs.surfaceContainerHighest.withValues(alpha: 0.35))),
+            borderRadius: BorderRadius.circular(20),
+            child: InkWell(
               borderRadius: BorderRadius.circular(20),
-              border: Border.all(
-                color: isCurrent
-                    ? const Color(0xFF28C76F)
-                    : (done
-                        ? const Color(0xFF28C76F).withValues(alpha: 0.4)
-                        : cs.outlineVariant.withValues(alpha: 0.45)),
-                width: isCurrent ? 2 : 1,
+              onTap: () => _openFullLesson(lesson),
+              child: Container(
+                width: double.infinity,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: isCurrent
+                        ? const Color(0xFF28C76F)
+                        : (done
+                            ? const Color(0xFF28C76F).withValues(alpha: 0.4)
+                            : cs.outlineVariant.withValues(alpha: 0.45)),
+                    width: isCurrent ? 2 : 1,
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    // Left Status Badge (✅ Done | ▶ Current | 🔒 Locked)
+                    Container(
+                      width: 50,
+                      height: 50,
+                      decoration: BoxDecoration(
+                        color: done
+                            ? const Color(0xFF28C76F)
+                            : (isCurrent
+                                ? const Color(0xFF39D98A)
+                                : cs.surfaceContainerHighest),
+                        borderRadius: BorderRadius.circular(15),
+                      ),
+                      child: Icon(
+                        done
+                            ? Icons.check_rounded
+                            : (unlocked
+                                ? Icons.play_arrow_rounded
+                                : Icons.lock_rounded),
+                        color: (done || isCurrent)
+                            ? Colors.white
+                            : cs.onSurfaceVariant.withValues(alpha: 0.7),
+                        size: 25,
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+
+                    // Center Title & Clean Subtitle (Zero word spoiler!)
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            lesson.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w800,
+                              color: unlocked
+                                  ? cs.onSurface
+                                  : cs.onSurface.withValues(alpha: 0.5),
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            done
+                                ? '✅ 已通关 · 点整行可重刷本课主线'
+                                : (isCurrent
+                                    ? '🚀 当前闯关 · 认词·拼写·对话一气呵成'
+                                    : (unlocked
+                                        ? '✨ 已解锁 · 点整行即可开始学习'
+                                        : '🔒 未解锁 · 完成前一课后自动解锁')),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: isCurrent
+                                  ? const Color(0xFF1E9E54)
+                                  : cs.onSurfaceVariant,
+                              fontWeight: isCurrent
+                                  ? FontWeight.w600
+                                  : FontWeight.normal,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    // Clear Labeled "＋AI加练" Button on Unlocked/Completed Lessons
+                    if (isCurrent || done) ...[
+                      const SizedBox(width: 8),
+                      FilledButton.tonalIcon(
+                        style: FilledButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
+                          ),
+                        ),
+                        onPressed: appending
+                            ? null
+                            : () => _appendAiConsolidation(lesson),
+                        icon: appending
+                            ? const SizedBox(
+                                width: 14,
+                                height: 14,
+                                child:
+                                    CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.auto_awesome_rounded, size: 15),
+                        label: Text(
+                          appending ? '生成中' : '＋AI加练',
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ] else
+                      Icon(
+                        unlocked
+                            ? Icons.chevron_right_rounded
+                            : Icons.lock_outline_rounded,
+                        size: 20,
+                        color: cs.onSurfaceVariant.withValues(alpha: 0.55),
+                      ),
+                  ],
+                ),
               ),
             ),
-            child: Row(
-              children: [
-                // Left Status Badge
-                Container(
-                  width: 50,
-                  height: 50,
-                  decoration: BoxDecoration(
-                    color: done
-                        ? const Color(0xFF28C76F)
-                        : (isCurrent
-                            ? const Color(0xFF39D98A)
-                            : cs.surfaceContainerHighest),
-                    borderRadius: BorderRadius.circular(15),
-                  ),
-                  child: Icon(
-                    done
-                        ? Icons.check_rounded
-                        : (isCurrent
-                            ? Icons.play_arrow_rounded
-                            : Icons.lock_open_rounded),
-                    color: (done || isCurrent)
-                        ? Colors.white
-                        : cs.onSurfaceVariant,
-                    size: 26,
-                  ),
-                ),
-                const SizedBox(width: 14),
-
-                // Center Title & Clean Subtitle (Zero word spoiler!)
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        lesson.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 15.5,
-                          fontWeight: FontWeight.w800,
-                          color: (done || isCurrent)
-                              ? cs.onSurface
-                              : cs.onSurface.withValues(alpha: 0.78),
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        done
-                            ? '✅ 已掌握${extraCount > 0 ? " · 已AI加练 $extraCount 轮" : ""} · 点整行可随时复习'
-                            : (isCurrent
-                                ? '🚀 当前闯关 · 认词·拼写·对话一气呵成'
-                                : '盲盒待解锁 · 点整行即可开始学习'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: isCurrent
-                              ? const Color(0xFF1E9E54)
-                              : cs.onSurfaceVariant,
-                          fontWeight:
-                              isCurrent ? FontWeight.w600 : FontWeight.normal,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-
-                // Optional AI Append Consolidation Button on Active/Completed Lessons Only!
-                if (isCurrent || done) ...[
-                  const SizedBox(width: 8),
-                  IconButton.filledTonal(
-                    tooltip: 'AI 追加本课新词与新对话继续巩固',
-                    onPressed:
-                        appending ? null : () => _appendAiConsolidation(lesson),
-                    icon: appending
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.auto_awesome_rounded, size: 18),
-                  ),
-                ] else
-                  Icon(
-                    Icons.chevron_right_rounded,
-                    color: cs.onSurfaceVariant.withValues(alpha: 0.6),
-                  ),
-              ],
-            ),
           ),
-        ),
+
+          // Standalone AI-Appended Consolidation Packs (Completely Separate from Main Lesson!)
+          if (extraPacks.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(left: 16, top: 6),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: List.generate(extraPacks.length, (pIdx) {
+                  final pack = extraPacks[pIdx];
+                  return ActionChip(
+                    avatar: const Icon(
+                      Icons.auto_awesome_rounded,
+                      size: 16,
+                      color: Color(0xFF1E9E54),
+                    ),
+                    label: Text(
+                      'AI 追加巩固 #${pIdx + 1}（${pack.words.length}词+新对话）',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    onPressed: () => _openStandaloneExtraPack(
+                      lesson,
+                      pack.words,
+                      pack.dialogue,
+                    ),
+                  );
+                }),
+              ),
+            ),
+        ],
       ),
     );
   }

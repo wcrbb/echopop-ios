@@ -246,27 +246,20 @@ class _ReinforceTabState extends State<ReinforceTab> {
 
   void _openDueConsolidation() {
     FeedbackService.instance.select();
-    final pendingMistakes =
-        widget.mistakes.where((m) => !m.isMastered).take(8).toList();
-    if (pendingMistakes.isNotEmpty) {
-      Navigator.of(context).push(
-        MaterialPageRoute(
-          fullscreenDialog: true,
-          builder: (_) => StagePlayerScreen(
-            mode: StagePlayerMode.mistakes,
-            mistakeItems: pendingMistakes,
-            settings: widget.settings,
-            storage: widget.storage,
-            voice: widget.voice,
-            dictionary: widget.dictionary,
-            onFinished: widget.onDataChanged,
-          ),
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => _ConsolidationArchiveScreen(
+          lessons: widget.legacyLessons,
+          settings: widget.settings,
+          storage: widget.storage,
+          voice: widget.voice,
+          dictionary: widget.dictionary,
+          onDataChanged: widget.onDataChanged,
         ),
-      );
-      return;
-    }
-    // Otherwise launch the 6-card Word Match game with learned/current words!
-    _openMatchCardGame();
+      ),
+    ).then((_) {
+      if (mounted) setState(() {});
+    });
   }
 
   void _openVocabularyBook() {
@@ -375,7 +368,9 @@ class _ReinforceTabState extends State<ReinforceTab> {
   Widget build(BuildContext context) {
     final pendingMistakes =
         widget.mistakes.where((m) => !m.isMastered).length;
-    final dueCards = widget.phraseCards.where((c) => c.isDue).length;
+    final consolidations = widget.storage.getConsolidations();
+    final pendingConsolidations =
+        consolidations.where((c) => !c.isMastered).length;
     final allWords = _collectAllBookWords();
     final masteredFlash = widget.storage.getMasteredFlashcards().length;
 
@@ -449,8 +444,10 @@ class _ReinforceTabState extends State<ReinforceTab> {
                   iconBg: const Color(0xFF5CE07A),
                   icon: Icons.access_time_filled_rounded,
                   title: '待巩固 ✨',
-                  badge: '${pendingMistakes + dueCards} 项到期',
-                  desc: '根据艾宾浩斯记忆曲线，当前有已学知识点达到最佳复习时间，刷题回顾记忆翻倍。',
+                  badge: pendingConsolidations > 0
+                      ? '待巩固 $pendingConsolidations 条'
+                      : '共 ${consolidations.length} 条记录',
+                  desc: '专门收录 40～68 分有小瑕疵的词句（与错题本独立分离），按天折叠目录、勾选重刷更清爽。',
                   onTap: _openDueConsolidation,
                 ),
                 _buildMacaronCard(
@@ -1769,6 +1766,379 @@ class _FlashcardDeckScreenState extends State<_FlashcardDeckScreen> {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+// ============================================================================
+// 5. 🟢 Collapsible-By-Day Consolidation Archive (40~68 分小瑕疵独立按天折叠管理)
+// ============================================================================
+
+class _ConsolidationArchiveScreen extends StatefulWidget {
+  final List<Lesson> lessons;
+  final AppSettings settings;
+  final StorageService storage;
+  final VoiceService voice;
+  final DictionaryService dictionary;
+  final VoidCallback onDataChanged;
+
+  const _ConsolidationArchiveScreen({
+    required this.lessons,
+    required this.settings,
+    required this.storage,
+    required this.voice,
+    required this.dictionary,
+    required this.onDataChanged,
+  });
+
+  @override
+  State<_ConsolidationArchiveScreen> createState() =>
+      _ConsolidationArchiveScreenState();
+}
+
+class _ConsolidationArchiveScreenState
+    extends State<_ConsolidationArchiveScreen> {
+  int _filter = 0; // 0 = 全部, 1 = 待巩固, 2 = 已巩固
+  final Set<int> _expandedDays = {};
+  final Set<int> _selectedDays = {};
+
+  List<MistakeItem> get _allItems => widget.storage.getConsolidations();
+
+  List<MistakeItem> get _filteredItems {
+    final all = _allItems;
+    if (_filter == 1) return all.where((m) => !m.isMastered).toList();
+    if (_filter == 2) return all.where((m) => m.isMastered).toList();
+    return all;
+  }
+
+  String _dayTitle(int day) {
+    final found = widget.lessons.where((l) => l.day == day).firstOrNull;
+    return found != null ? 'Day $day · ${found.title}' : 'Day $day 巩固记录';
+  }
+
+  Future<void> _practiceItems(List<MistakeItem> items) async {
+    if (items.isEmpty) return;
+    FeedbackService.instance.select();
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (_) => StagePlayerScreen(
+          mode: StagePlayerMode.mistakes,
+          mistakeItems: items,
+          settings: widget.settings,
+          storage: widget.storage,
+          voice: widget.voice,
+          dictionary: widget.dictionary,
+          onFinished: () async {
+            for (final item in items) {
+              await widget.storage.recordConsolidationAttempt(item.id, true);
+            }
+            widget.onDataChanged();
+          },
+        ),
+      ),
+    );
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final all = _allItems;
+    final filtered = _filteredItems;
+    final todayItems = all.where((m) => m.isToday && !m.isMastered).toList();
+
+    final grouped = <int, List<MistakeItem>>{};
+    for (final m in filtered) {
+      grouped.putIfAbsent(m.lessonDay, () => []).add(m);
+    }
+    final sortedDays = grouped.keys.toList()..sort((a, b) => b.compareTo(a));
+    final selectedItems =
+        filtered.where((m) => _selectedDays.contains(m.lessonDay)).toList();
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('🟢 待巩固档案（按天折叠）')),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 860),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 36),
+            children: [
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEAFBF0),
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(
+                    color: const Color(0xFF28C76F).withValues(alpha: 0.45),
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      '🟢 轻度瑕疵待巩固档案（40～68 分收录于此，与错题本分开）',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFF1E9E54),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '这里专门收留「读出大概但还有小瑕疵」的词句，按天折叠不杂乱；点开某天整行空白随便点即可慢听，也可勾选任意几天一起重刷！',
+                      style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant),
+                    ),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        if (todayItems.isNotEmpty)
+                          FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: const Color(0xFF28C76F),
+                            ),
+                            onPressed: () => _practiceItems(todayItems),
+                            icon: const Icon(Icons.today_rounded, size: 17),
+                            label: Text('只刷今日待巩固 (${todayItems.length} 条)'),
+                          ),
+                        if (selectedItems.isNotEmpty)
+                          FilledButton.tonalIcon(
+                            onPressed: () => _practiceItems(selectedItems),
+                            icon: const Icon(Icons.checklist_rounded, size: 17),
+                            label: Text(
+                              '重刷已选 ${_selectedDays.length} 天 (${selectedItems.length} 条)',
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                children: [
+                  ChoiceChip(
+                    label: Text('全部记录 (${all.length})'),
+                    selected: _filter == 0,
+                    onSelected: (_) => setState(() => _filter = 0),
+                  ),
+                  ChoiceChip(
+                    label: Text(
+                      '待巩固 (${all.where((m) => !m.isMastered).length})',
+                    ),
+                    selected: _filter == 1,
+                    onSelected: (_) => setState(() => _filter = 1),
+                  ),
+                  ChoiceChip(
+                    label: Text(
+                      '✅ 已巩固 (${all.where((m) => m.isMastered).length})',
+                    ),
+                    selected: _filter == 2,
+                    onSelected: (_) => setState(() => _filter = 2),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              if (sortedDays.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 56),
+                  child: Center(
+                    child: Text(
+                      '暂无待巩固记录（当跟读出现 40～68 分小瑕疵时会自动按天收录到这里）',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: cs.onSurfaceVariant),
+                    ),
+                  ),
+                )
+              else
+                for (final day in sortedDays) ...[
+                  _buildDayCard(cs, day, grouped[day]!),
+                  const SizedBox(height: 10),
+                ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDayCard(ColorScheme cs, int day, List<MistakeItem> items) {
+    final expanded = _expandedDays.contains(day);
+    final selected = _selectedDays.contains(day);
+    final pendingCount = items.where((m) => !m.isMastered).length;
+
+    return Card(
+      elevation: 0,
+      margin: EdgeInsets.zero,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(
+          color: selected
+              ? const Color(0xFF28C76F)
+              : cs.outlineVariant.withValues(alpha: 0.7),
+          width: selected ? 1.8 : 1,
+        ),
+      ),
+      child: Column(
+        children: [
+          InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: () {
+              FeedbackService.instance.tap();
+              setState(() {
+                if (expanded) {
+                  _expandedDays.remove(day);
+                } else {
+                  _expandedDays.add(day);
+                }
+              });
+            },
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(8, 12, 12, 12),
+              child: Row(
+                children: [
+                  Checkbox(
+                    value: selected,
+                    activeColor: const Color(0xFF28C76F),
+                    onChanged: (v) {
+                      setState(() {
+                        if (v == true) {
+                          _selectedDays.add(day);
+                        } else {
+                          _selectedDays.remove(day);
+                        }
+                      });
+                    },
+                  ),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _dayTitle(day),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 15,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          '共 ${items.length} 条记录 · 待巩固 $pendingCount 条',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  FilledButton.tonal(
+                    style: FilledButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    onPressed: () => _practiceItems(items),
+                    child: const Text('重刷本日'),
+                  ),
+                  const SizedBox(width: 4),
+                  Icon(
+                    expanded
+                        ? Icons.keyboard_arrow_up_rounded
+                        : Icons.keyboard_arrow_down_rounded,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (expanded) ...[
+            const Divider(height: 1),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 4, 10, 8),
+              child: Column(
+                children: [
+                  for (final m in items)
+                    ListTile(
+                      dense: true,
+                      onTap: () {
+                        FeedbackService.instance.tap();
+                        widget.voice.speak(m.targetEn, slow: true);
+                      },
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 6),
+                      title: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              m.targetEn,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                                fontSize: 14,
+                              ),
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: m.isMastered
+                                  ? Colors.green.withValues(alpha: 0.15)
+                                  : Colors.teal.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              m.isMastered
+                                  ? '✅ 已巩固'
+                                  : '巩固进度 ${m.consecutiveCorrect}/2',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                                color: m.isMastered
+                                    ? Colors.green.shade800
+                                    : Colors.teal.shade800,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      subtitle: Text(
+                        '${m.promptZh} · 最近 ${m.lastWrongDate}（点整行慢听）',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            visualDensity: VisualDensity.compact,
+                            icon: const Icon(Icons.play_arrow_rounded, size: 20),
+                            onPressed: () => _practiceItems([m]),
+                          ),
+                          IconButton(
+                            visualDensity: VisualDensity.compact,
+                            icon: const Icon(
+                              Icons.delete_outline_rounded,
+                              size: 19,
+                            ),
+                            onPressed: () async {
+                              await widget.storage.deleteConsolidation(m.id);
+                              widget.onDataChanged();
+                              if (mounted) setState(() {});
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }
