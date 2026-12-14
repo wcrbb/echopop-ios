@@ -961,15 +961,13 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
 
     return Column(
       children: [
-        // Whole Card Tap-Anywhere to Replay Audio!
+        // Whole Card Tap-Anywhere to Replay Audio (pure voice, zero extra click!)
         InkWell(
           borderRadius: BorderRadius.circular(24),
           onTap: () {
-            FeedbackService.instance.tap();
             widget.voice.speak(card.en, slow: false, tutor: card.tutor);
           },
           onLongPress: () {
-            FeedbackService.instance.tap();
             widget.voice.speak(card.en, slow: true, tutor: card.tutor);
           },
           child: Container(
@@ -1088,7 +1086,6 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
         InkWell(
           borderRadius: BorderRadius.circular(22),
           onTap: () {
-            FeedbackService.instance.tap();
             widget.voice.speak(card.en, slow: true, tutor: card.tutor);
           },
           child: Container(
@@ -1346,7 +1343,6 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
         InkWell(
           borderRadius: BorderRadius.circular(22),
           onTap: () {
-            FeedbackService.instance.tap();
             widget.voice.speak(card.en, slow: false, tutor: card.tutor);
           },
           child: Container(
@@ -1488,7 +1484,6 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
           InkWell(
             borderRadius: BorderRadius.circular(16),
             onTap: () {
-              FeedbackService.instance.tap();
               widget.voice.speak(card.partnerEn!, slow: false);
             },
             child: Container(
@@ -1530,7 +1525,6 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
         InkWell(
           borderRadius: BorderRadius.circular(24),
           onTap: () {
-            FeedbackService.instance.tap();
             widget.voice.speak(card.en, slow: false, tutor: card.tutor);
           },
           child: Container(
@@ -1672,7 +1666,7 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            // Left: Play normal / long-press slow
+            // Left: Play normal / long-press slow (pure voice, zero click!)
             GestureDetector(
               onLongPress: () {
                 widget.voice.speak(card.en, slow: true, tutor: card.tutor);
@@ -1682,7 +1676,6 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
                 onTap: _isRecording
                     ? null
                     : () {
-                        FeedbackService.instance.tap();
                         widget.voice
                             .speak(card.en, slow: false, tutor: card.tutor);
                       },
@@ -1755,7 +1748,6 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
               onTap: recPath == null
                   ? null
                   : () {
-                      FeedbackService.instance.tap();
                       widget.voice.playRecording(recPath);
                     },
               child: Container(

@@ -2,12 +2,14 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/services.dart';
 import '../models/app_settings.dart';
 
-/// V4.4 Tactile Haptics + Bundled Studio Acoustic Instrument Sound Effects:
-/// - Start Recording: 🪵 轻脆木槌「嗒」 (rec_wood.wav)
-/// - Stop Recording: 轻快木槌落音 (rec_end.wav)
-/// - Single Pass (Alternating!): 🎹 温暖拇指琴「叮咚」 ⇄ 🎶 流利说高分「竖琴上行琶音」
-/// - Error / Retry: 🪵 温和木琴双降「咚咚」 (err_wood_drop.wav)
-/// - Lesson Complete: 🎉 欢快木琴四连跳 (win_bouncy_fanfare.wav)
+/// V4.4.1 Refined Audio & Tactile Feedback:
+/// - Normal UI taps: genuine native OS click (SystemSoundType.click) + gentle haptic
+/// - Audio playback / slow replay: 100% silent UI (pure tutor voice only)
+/// - Start Recording: gentle crystalline iPhone-style soft "ding~" (rec_soft_ding.wav)
+/// - Stop Recording: light haptic only (clean & quiet)
+/// - Single Pass (Alternating!): 🎹 温暖拇指琴「叮咚」 ⇄ 🎶 流利说「竖琴上行琶音」
+/// - Error / Retry: 🪵 温和木琴双降「咚咚」
+/// - Lesson Complete: 🎉 欢快木琴四连跳
 class FeedbackService {
   FeedbackService._();
   static final FeedbackService instance = FeedbackService._();
@@ -51,13 +53,13 @@ class FeedbackService {
         ),
       );
       await _player.setReleaseMode(ReleaseMode.stop);
-      await _player.setVolume(0.95);
+      await _player.setVolume(0.90);
     } catch (_) {
       // Ignore if platform rejects audio context
     }
   }
 
-  Future<void> _playAsset(String assetPath, {double volume = 0.92}) async {
+  Future<void> _playAsset(String assetPath, {double volume = 0.88}) async {
     try {
       await _ensureAudioReady();
       await _player.stop();
@@ -71,46 +73,44 @@ class FeedbackService {
     }
   }
 
-  /// Crisp warm wooden tactile click on day cards, tiles & buttons
+  /// Native OS app touch click + light haptic (never noisy!)
   void tap({bool forceHaptic = false, bool forceSound = false}) {
     if (_enableHaptics || forceHaptic) {
       HapticFeedback.lightImpact();
     }
     if (_enableSoundEffects || forceSound) {
-      _playAsset('sounds/rec_end.wav', volume: 0.52);
+      SystemSound.play(SystemSoundType.click);
     }
   }
 
+  /// Native OS selection click + crisp haptic
   void select() {
     if (_enableHaptics) {
       HapticFeedback.selectionClick();
     }
     if (_enableSoundEffects) {
-      _playAsset('sounds/rec_end.wav', volume: 0.56);
+      SystemSound.play(SystemSoundType.click);
     }
   }
 
-  /// 🎙️ Start recording cue: 🪵 轻脆木槌「嗒」
+  /// 🎙️ Start recording cue: gentle crystalline iPhone-style soft "ding~"
   void recordStart() {
-    if (_enableHaptics) {
-      HapticFeedback.mediumImpact();
-    }
-    if (_enableSoundEffects) {
-      _playAsset('sounds/rec_wood.wav', volume: 0.90);
-    }
-  }
-
-  /// ⏹️ Stop recording cue: subtle wood drop
-  void recordStop() {
     if (_enableHaptics) {
       HapticFeedback.lightImpact();
     }
     if (_enableSoundEffects) {
-      _playAsset('sounds/rec_end.wav', volume: 0.72);
+      _playAsset('sounds/rec_soft_ding.wav', volume: 0.55);
     }
   }
 
-  /// ✅ Single pass cue: alternates between 🎹 温暖拇指琴「叮咚」 and 🎶 流利说高分「竖琴上行琶音」!
+  /// ⏹️ Stop recording cue: quiet light haptic only
+  void recordStop() {
+    if (_enableHaptics) {
+      HapticFeedback.lightImpact();
+    }
+  }
+
+  /// ✅ Single pass cue: alternates between 🎹 温暖拇指琴「叮咚」 and 🎶 流利说「竖琴上行琶音」!
   void correct({bool forceHaptic = false, bool forceSound = false}) {
     if (_enableHaptics || forceHaptic) {
       HapticFeedback.mediumImpact();
@@ -119,7 +119,7 @@ class FeedbackService {
       final asset =
           _alternatingOkAssets[_okAltCounter % _alternatingOkAssets.length];
       _okAltCounter++;
-      _playAsset(asset, volume: 0.95);
+      _playAsset(asset, volume: 0.88);
     }
   }
 
@@ -129,7 +129,7 @@ class FeedbackService {
       HapticFeedback.heavyImpact();
     }
     if (_enableSoundEffects || forceSound) {
-      _playAsset('sounds/err_wood_drop.wav', volume: 0.92);
+      _playAsset('sounds/err_wood_drop.wav', volume: 0.84);
     }
   }
 
@@ -139,7 +139,7 @@ class FeedbackService {
       HapticFeedback.mediumImpact();
     }
     if (_enableSoundEffects || forceSound) {
-      _playAsset('sounds/win_bouncy_fanfare.wav', volume: 1.0);
+      _playAsset('sounds/win_bouncy_fanfare.wav', volume: 0.92);
     }
   }
 }
