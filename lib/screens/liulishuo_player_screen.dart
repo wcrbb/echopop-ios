@@ -318,19 +318,23 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
     if (autoSpeak) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        widget.voice.speak(c.en, slow: false, tutor: c.tutor);
-        // Silently pre-synthesize the next card in the background worker Isolate so flipping is 0ms lag!
-        if (index + 1 < _cards.length) {
-          final nextCard = _cards[index + 1];
-          widget.voice.prewarm(nextCard.en, slow: false, tutor: nextCard.tutor);
-        }
+        widget.voice.speak(c.en, slow: false, tutor: c.tutor).then((_) {
+          if (!mounted) return;
+          // 1) Prewarm THIS card's slow audio so tapping blank card plays in 0ms on the 1st tap!
+          widget.voice.prewarm(c.en, slow: true, tutor: c.tutor);
+          // 2) Prewarm NEXT card's normal audio so flipping to next dialogue has 0ms lag!
+          if (index + 1 < _cards.length) {
+            final nextCard = _cards[index + 1];
+            widget.voice.prewarm(nextCard.en, slow: false, tutor: nextCard.tutor);
+          }
+        });
       });
     }
   }
 
   void _goPrevCard() {
     if (_idx <= 0) return;
-    FeedbackService.instance.tap();
+    FeedbackService.instance.innerTap();
     setState(() {
       _idx--;
       _prepareCardState(_idx, autoSpeak: true);
@@ -338,6 +342,7 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
   }
 
   void _goNextCard() {
+    FeedbackService.instance.innerTap();
     if (_idx + 1 < _cards.length) {
       setState(() {
         _idx++;
@@ -510,6 +515,7 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
   ) {
     final clean = rawWord.replaceAll(RegExp(r"[^a-zA-Z']"), '');
     if (clean.isEmpty) return;
+    FeedbackService.instance.innerTap();
     final entry = widget.dictionary.lookup(clean);
     widget.voice.speak(clean, slow: false, tutor: tutor);
     setState(() {
@@ -625,7 +631,7 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
     final target = _cleanAlphaForSpell(card.en);
     if (target.isEmpty) return;
 
-    FeedbackService.instance.select();
+    FeedbackService.instance.innerTap();
     _recordSpellHintConsolidation(card);
 
     if (_spellUseKeyboard) {
@@ -689,7 +695,7 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
   }
 
   void _onTapSpellRevealFull(_BlindCard card) {
-    FeedbackService.instance.select();
+    FeedbackService.instance.innerTap();
     _recordSpellHintConsolidation(card);
     widget.voice.speak(card.en, slow: true, tutor: card.tutor);
     setState(() {
@@ -703,7 +709,7 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
     if (_spellUsedPoolIdx.contains(poolIdx)) return;
     if (_spellUsedPoolIdx.length >= target.length) return;
 
-    FeedbackService.instance.tap();
+    FeedbackService.instance.innerTap();
     setState(() {
       _spellUsedPoolIdx.add(poolIdx);
       _spellOk = null;
@@ -1090,13 +1096,15 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
 
     return Column(
       children: [
-        // Whole Card Tap-Anywhere to Replay Slow Audio (pure voice, zero extra click!)
+        // Whole Card Tap-Anywhere to Replay Slow Audio (crisp internal haptic, zero extra click!)
         InkWell(
           borderRadius: BorderRadius.circular(24),
           onTap: () {
+            FeedbackService.instance.innerTap();
             widget.voice.speak(card.en, slow: true, tutor: card.tutor);
           },
           onLongPress: () {
+            FeedbackService.instance.innerTap();
             widget.voice.speak(card.en, slow: true, tutor: card.tutor);
           },
           child: Container(
@@ -1215,6 +1223,7 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
         InkWell(
           borderRadius: BorderRadius.circular(22),
           onTap: () {
+            FeedbackService.instance.innerTap();
             widget.voice.speak(card.en, slow: true, tutor: card.tutor);
           },
           child: Container(
@@ -1378,7 +1387,7 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
                 onTap: ch.isEmpty || _spellOk == true
                     ? null
                     : () {
-                        FeedbackService.instance.tap();
+                        FeedbackService.instance.innerTap();
                         setState(() {
                           _spellUsedPoolIdx.removeAt(i);
                           _spellOk = null;
@@ -1522,7 +1531,7 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
             children: [
               TextButton(
                 onPressed: () {
-                  FeedbackService.instance.tap();
+                  FeedbackService.instance.innerTap();
                   setState(() {
                     _spellUsedPoolIdx.clear();
                     _spellKeyCtrl.clear();
@@ -1533,10 +1542,7 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
               ),
               const SizedBox(width: 14),
               OutlinedButton.icon(
-                onPressed: () {
-                  FeedbackService.instance.tap();
-                  _goNextCard();
-                },
+                onPressed: _goNextCard,
                 icon: const Icon(Icons.skip_next_rounded, size: 18),
                 label: const Text('跳过 / 下一题'),
               ),
@@ -1554,6 +1560,7 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
         InkWell(
           borderRadius: BorderRadius.circular(22),
           onTap: () {
+            FeedbackService.instance.innerTap();
             widget.voice.speak(card.en, slow: false, tutor: card.tutor);
           },
           child: Container(
@@ -1699,6 +1706,7 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
           InkWell(
             borderRadius: BorderRadius.circular(16),
             onTap: () {
+              FeedbackService.instance.innerTap();
               widget.voice.speak(card.partnerEn!, slow: true);
             },
             child: Container(
@@ -1771,6 +1779,7 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
         InkWell(
           borderRadius: BorderRadius.circular(24),
           onTap: () {
+            FeedbackService.instance.innerTap();
             widget.voice.speak(card.en, slow: true, tutor: card.tutor);
           },
           child: Container(
@@ -1937,6 +1946,7 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
                         InkWell(
                           borderRadius: BorderRadius.circular(12),
                           onTap: () {
+                            FeedbackService.instance.innerTap();
                             widget.voice.speak(
                               _tappedWordClean!,
                               slow: true,
@@ -1951,6 +1961,7 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
                         InkWell(
                           borderRadius: BorderRadius.circular(12),
                           onTap: () {
+                            FeedbackService.instance.innerTap();
                             setState(() {
                               _tappedWordClean = null;
                               _tappedWordKey = null;
@@ -2006,9 +2017,10 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            // Left: Play normal / long-press slow (pure voice, zero click!)
+            // Left: Play normal / long-press slow (internal haptic, pure voice!)
             GestureDetector(
               onLongPress: () {
+                FeedbackService.instance.innerTap();
                 widget.voice.speak(card.en, slow: true, tutor: card.tutor);
               },
               child: InkWell(
@@ -2016,6 +2028,7 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
                 onTap: _isRecording
                     ? null
                     : () {
+                        FeedbackService.instance.innerTap();
                         widget.voice
                             .speak(card.en, slow: false, tutor: card.tutor);
                       },

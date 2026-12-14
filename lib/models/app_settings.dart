@@ -16,7 +16,8 @@ class AppSettings {
   final double defaultSpeechRate;
   final bool blindListening;
   final bool autoPlayAiVoice;
-  final bool enableHaptics;
+  final bool enableHaptics; // External UI haptics
+  final bool enableInternalHaptics; // In-lesson learning haptics
   final bool enableUiClickSound;
   final bool enableSoundEffects;
   // Daily reminder settings
@@ -45,6 +46,7 @@ class AppSettings {
     this.blindListening = false,
     this.autoPlayAiVoice = true,
     this.enableHaptics = true,
+    this.enableInternalHaptics = true,
     this.enableUiClickSound = true,
     this.enableSoundEffects = true,
     this.reminderEnabled = true,
@@ -65,7 +67,7 @@ class AppSettings {
         return 68;
       case 'duolingo':
       default:
-        return isHardMode ? 62 : 48;
+        return 48;
     }
   }
 
@@ -88,6 +90,7 @@ class AppSettings {
     bool? blindListening,
     bool? autoPlayAiVoice,
     bool? enableHaptics,
+    bool? enableInternalHaptics,
     bool? enableUiClickSound,
     bool? enableSoundEffects,
     bool? reminderEnabled,
@@ -115,6 +118,8 @@ class AppSettings {
       blindListening: blindListening ?? this.blindListening,
       autoPlayAiVoice: autoPlayAiVoice ?? this.autoPlayAiVoice,
       enableHaptics: enableHaptics ?? this.enableHaptics,
+      enableInternalHaptics:
+          enableInternalHaptics ?? this.enableInternalHaptics,
       enableUiClickSound: enableUiClickSound ?? this.enableUiClickSound,
       enableSoundEffects: enableSoundEffects ?? this.enableSoundEffects,
       reminderEnabled: reminderEnabled ?? this.reminderEnabled,
@@ -144,6 +149,7 @@ class AppSettings {
         'blindListening': blindListening,
         'autoPlayAiVoice': autoPlayAiVoice,
         'enableHaptics': enableHaptics,
+        'enableInternalHaptics': enableInternalHaptics,
         'enableUiClickSound': enableUiClickSound,
         'enableSoundEffects': enableSoundEffects,
         'reminderEnabled': reminderEnabled,
@@ -176,6 +182,8 @@ class AppSettings {
       blindListening: json['blindListening'] as bool? ?? false,
       autoPlayAiVoice: json['autoPlayAiVoice'] as bool? ?? true,
       enableHaptics: json['enableHaptics'] as bool? ?? true,
+      enableInternalHaptics: json['enableInternalHaptics'] as bool? ??
+          (json['enableHaptics'] as bool? ?? true),
       enableUiClickSound: json['enableUiClickSound'] as bool? ?? true,
       enableSoundEffects: json['enableSoundEffects'] as bool? ?? true,
       reminderEnabled: json['reminderEnabled'] as bool? ?? true,

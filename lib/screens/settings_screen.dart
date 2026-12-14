@@ -53,12 +53,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late String _level;
   late String _themeId;
   late String _backgroundPattern;
-  late String _difficultyMode;
   late String _speakingTolerance;
   late String _ttsMode;
   late bool _blindListening;
   late bool _autoPlay;
   late bool _enableHaptics;
+  late bool _enableInternalHaptics;
   late bool _enableUiClickSound;
   late bool _enableSoundEffects;
   late bool _reminderEnabled;
@@ -95,12 +95,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _level = s.level;
     _themeId = s.themeId;
     _backgroundPattern = s.backgroundPattern;
-    _difficultyMode = s.difficultyMode;
     _speakingTolerance = s.speakingTolerance;
     _ttsMode = s.ttsMode;
     _blindListening = s.blindListening;
     _autoPlay = s.autoPlayAiVoice;
     _enableHaptics = s.enableHaptics;
+    _enableInternalHaptics = s.enableInternalHaptics;
     _enableUiClickSound = s.enableUiClickSound;
     _enableSoundEffects = s.enableSoundEffects;
     _reminderEnabled = s.reminderEnabled;
@@ -316,12 +316,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
       level: _level,
       themeId: _themeId,
       backgroundPattern: _backgroundPattern,
-      difficultyMode: _difficultyMode,
       speakingTolerance: _speakingTolerance,
       ttsMode: _ttsMode,
       blindListening: _blindListening,
       autoPlayAiVoice: _autoPlay,
       enableHaptics: _enableHaptics,
+      enableInternalHaptics: _enableInternalHaptics,
       enableUiClickSound: _enableUiClickSound,
       enableSoundEffects: _enableSoundEffects,
       reminderEnabled: _reminderEnabled,
@@ -746,19 +746,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
               const Divider(height: 28),
 
-              // 4. Difficulty & Level
-              const Text('🎯 学习模式与英语档位',
+              // 4. Speaking Tolerance & AI Level
+              const Text('🎯 口语判分与 AI 英语档位',
                   style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 8),
-              SegmentedButton<String>(
-                segments: const [
-                  ButtonSegment(value: 'easy', label: Text('🟢 简单模式')),
-                  ButtonSegment(value: 'hard', label: Text('🔥 困难模式')),
-                ],
-                selected: {_difficultyMode},
-                onSelectionChanged: (s) => setState(() => _difficultyMode = s.first),
-              ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               const Text('🎤 口语跟读宽松度（多邻国模式）',
                   style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
               const SizedBox(height: 6),
@@ -989,8 +980,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('📳 触摸震动反馈'),
-                subtitle: const Text('点击词块、按钮和答题时提供细腻触感（可随时关闭）'),
+                title: const Text('📳 外部界面震动触感'),
+                subtitle: const Text('控制主线课程、底部栏、教材与设置等外部点击震动（可单独关闭）'),
                 value: _enableHaptics,
                 onChanged: (v) {
                   setState(() => _enableHaptics = v);
@@ -999,8 +990,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
+                title: const Text('📳 学习内操作震动触感'),
+                subtitle: const Text('控制点卡片慢读、单点单词、下一题/跳过、拼写与录音答题震动（独立开关）'),
+                value: _enableInternalHaptics,
+                onChanged: (v) {
+                  setState(() => _enableInternalHaptics = v);
+                  if (v) FeedbackService.instance.innerTap(forceHaptic: true);
+                },
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
                 title: const Text('👆 外部界面点击提示音'),
-                subtitle: const Text('控制主线卡片、标签栏与普通按钮的系统点击声（可单独关闭）'),
+                subtitle: const Text('控制主线卡片、标签栏与普通按钮的自研极轻点击声（可单独关闭）'),
                 value: _enableUiClickSound,
                 onChanged: (v) {
                   setState(() => _enableUiClickSound = v);

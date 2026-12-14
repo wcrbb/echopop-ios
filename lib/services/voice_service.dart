@@ -174,6 +174,7 @@ class VoiceService {
   final Map<String, Future<String?>> _kokoroInflight = {};
   int _kokoroSeq = 0;
   int _speakTicket = 0;
+  String? _synthesizingSpeakKey;
   bool _kokoroInstalled = false;
   bool _downloadingKokoro = false;
 
@@ -545,6 +546,15 @@ class VoiceService {
   }) async {
     final clean = text.trim();
     if (clean.isEmpty) return;
+    final activeTutor =
+        tutor ?? AiTutorProfile.byId(_latestSettings.activeTutorId);
+    final reqKey =
+        '${activeTutor.id}_${slow ? "slow2" : "norm"}_${clean.toLowerCase()}';
+
+    // If this exact (tutor, slow, text) is already synthesizing in background,
+    // don't cancel it on impatient double-tap — let it finish and play right away!
+    if (_synthesizingSpeakKey == reqKey) return;
+
     final ticket = ++_speakTicket;
 
     await init();
@@ -553,11 +563,9 @@ class VoiceService {
     await _player.stop();
     await _tts.stop();
 
-    final activeTutor =
-        tutor ?? AiTutorProfile.byId(_latestSettings.activeTutorId);
-
     // 1. Primary: Kokoro-82M Multi-Speaker Neural Human Voice (100% off-UI-thread Worker Isolate!)
     if (_kokoroWorkerPort != null) {
+      _synthesizingSpeakKey = reqKey;
       try {
         final wavPath = await _ensureKokoroWavPath(
           clean,
@@ -571,7 +579,12 @@ class VoiceService {
           await _player.play(DeviceFileSource(wavPath));
           return;
         }
-      } catch (_) {}
+      } catch (_) {
+      } finally {
+        if (_synthesizingSpeakKey == reqKey) {
+          _synthesizingSpeakKey = null;
+        }
+      }
     }
 
     if (_latestSettings.ttsMode == 'youdao_us' && tutor == null) {

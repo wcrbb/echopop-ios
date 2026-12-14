@@ -32,7 +32,7 @@ jobs:
       - name: Build Unsigned Release iOS App
         run: |
           set -o pipefail
-          if ! flutter build ios --release --no-codesign --build-name=4.6.0 --build-number=27 2>&1 | tee build.log; then
+          if ! flutter build ios --release --no-codesign --build-name=4.7.0 --build-number=28 2>&1 | tee build.log; then
             echo "### Flutter iOS 编译错误明细" >> $GITHUB_STEP_SUMMARY
             echo '```text' >> $GITHUB_STEP_SUMMARY
             grep -E "Error:|error:|fatal error:" build.log | head -n 50 >> $GITHUB_STEP_SUMMARY || tail -n 60 build.log >> $GITHUB_STEP_SUMMARY
@@ -40,28 +40,28 @@ jobs:
             exit 1
           fi
 
-      - name: Package Payload into 开口说-iOS-v4.6.ipa (适配万能签/全能签)
+      - name: Package Payload into 开口说-iOS-v4.7.ipa (适配万能签/全能签)
         run: |
           /usr/libexec/PlistBuddy -c "Print :CFBundleDisplayName" build/ios/iphoneos/Runner.app/Info.plist
           mkdir -p dist/Payload
           cp -R build/ios/iphoneos/Runner.app dist/Payload/
           cd dist
-          zip -qry "开口说-iOS-v4.6.ipa" Payload
-          ls -lh "开口说-iOS-v4.6.ipa"
+          zip -qry "开口说-iOS-v4.7.ipa" Payload
+          ls -lh "开口说-iOS-v4.7.ipa"
 
-      - name: Upload 开口说-iOS-v4.6.ipa to Actions Artifacts
+      - name: Upload 开口说-iOS-v4.7.ipa to Actions Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: echopop-ios-v4.6-ipa
-          path: dist/开口说-iOS-v4.6.ipa
+          name: echopop-ios-v4.7-ipa
+          path: dist/开口说-iOS-v4.7.ipa
           if-no-files-found: error
 
       - name: Publish Direct Download IPA to GitHub Releases
         uses: softprops/action-gh-release@v2
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         with:
-          tag_name: v4.6.0
-          name: "开口说 EchoPop V4.6 (iOS 未签名 IPA · 万能签直装)"
-          body: "iPhone / iPad 直接点击下方 `开口说-iOS-v4.6.ipa` 下载，导入万能签/全能签签名即可本地安装使用；V4.6 新增拼写题「提示一格/看拼写（自动记入待巩固）」与跳过按钮、长对话多邻国式单点单词发音/点卡片慢读/点播放键正常读，并将 Kokoro 语音合成迁入后台线程+下一题静默预加载，彻底消除 iOS AI 对话卡顿！"
-          files: dist/开口说-iOS-v4.6.ipa
+          tag_name: v4.7.0
+          name: "开口说 EchoPop V4.7 (iOS 未签名 IPA · 万能签直装)"
+          body: "iPhone / iPad 直接点击下方 `开口说-iOS-v4.7.ipa` 下载，导入万能签/全能签签名即可本地安装使用；V4.7 修复首次点卡片空白慢读延迟（自动预生成本句慢读 + 同句防误取消）、将震动触感拆分为外部界面与学习内操作两个独立开关、补齐学习页全场景触感，并精简设置页移除多余的简单/困难模式。"
+          files: dist/开口说-iOS-v4.7.ipa
           overwrite_files: true

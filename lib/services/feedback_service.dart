@@ -15,7 +15,8 @@ class FeedbackService {
 
   final AudioPlayer _sfxPlayer = AudioPlayer();
   final AudioPlayer _clickPlayer = AudioPlayer();
-  bool _enableHaptics = true;
+  bool _enableExternalHaptics = true;
+  bool _enableInternalHaptics = true;
   bool _enableUiClickSound = true;
   bool _enableSoundEffects = true;
   bool _audioConfigured = false;
@@ -27,7 +28,8 @@ class FeedbackService {
   ];
 
   void updateSettings(AppSettings settings) {
-    _enableHaptics = settings.enableHaptics;
+    _enableExternalHaptics = settings.enableHaptics;
+    _enableInternalHaptics = settings.enableInternalHaptics;
     _enableUiClickSound = settings.enableUiClickSound;
     _enableSoundEffects = settings.enableSoundEffects;
   }
@@ -83,9 +85,9 @@ class FeedbackService {
     } catch (_) {}
   }
 
-  /// Self-designed modern App ultra-light UI click (independently toggled by enableUiClickSound!)
+  /// External UI tap: controlled by enableHaptics (external) + enableUiClickSound
   void tap({bool forceHaptic = false, bool forceSound = false}) {
-    if (_enableHaptics || forceHaptic) {
+    if (_enableExternalHaptics || forceHaptic) {
       HapticFeedback.lightImpact();
     }
     if (_enableUiClickSound || forceSound) {
@@ -93,9 +95,9 @@ class FeedbackService {
     }
   }
 
-  /// Self-designed modern App ultra-light UI click on card/tab selection
+  /// External UI selection: controlled by enableHaptics (external) + enableUiClickSound
   void select() {
-    if (_enableHaptics) {
+    if (_enableExternalHaptics) {
       HapticFeedback.selectionClick();
     }
     if (_enableUiClickSound) {
@@ -103,9 +105,16 @@ class FeedbackService {
     }
   }
 
+  /// Internal learning haptic-only cue (card slow-read, tap word, next/skip/prev, spelling tiles)
+  void innerTap({bool forceHaptic = false}) {
+    if (_enableInternalHaptics || forceHaptic) {
+      HapticFeedback.lightImpact();
+    }
+  }
+
   /// 🎙️ Start recording cue: gentle crystalline iPhone-style soft "ding~"
   void recordStart() {
-    if (_enableHaptics) {
+    if (_enableInternalHaptics) {
       HapticFeedback.lightImpact();
     }
     if (_enableSoundEffects) {
@@ -115,14 +124,14 @@ class FeedbackService {
 
   /// ⏹️ Stop recording cue: quiet light haptic only
   void recordStop() {
-    if (_enableHaptics) {
+    if (_enableInternalHaptics) {
       HapticFeedback.lightImpact();
     }
   }
 
   /// ✅ Single pass cue: alternates between 🎹 温暖拇指琴「叮咚」 and 🎶 流利说「竖琴上行琶音」!
   void correct({bool forceHaptic = false, bool forceSound = false}) {
-    if (_enableHaptics || forceHaptic) {
+    if (_enableInternalHaptics || forceHaptic) {
       HapticFeedback.mediumImpact();
     }
     if (_enableSoundEffects || forceSound) {
@@ -135,7 +144,7 @@ class FeedbackService {
 
   /// ⚠️ Error / retry cue: 🪵 温和木琴双降「咚咚」
   void wrong({bool forceSound = false}) {
-    if (_enableHaptics) {
+    if (_enableInternalHaptics) {
       HapticFeedback.heavyImpact();
     }
     if (_enableSoundEffects || forceSound) {
@@ -145,7 +154,7 @@ class FeedbackService {
 
   /// 🎉 Lesson complete cue: 🎉 欢快木琴四连跳
   void complete({bool forceSound = false}) {
-    if (_enableHaptics) {
+    if (_enableInternalHaptics) {
       HapticFeedback.mediumImpact();
     }
     if (_enableSoundEffects || forceSound) {
