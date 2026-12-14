@@ -2,11 +2,10 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/services.dart';
 import '../models/app_settings.dart';
 
-/// V4.4.1 Refined Audio & Tactile Feedback:
-/// - Normal UI taps: genuine native OS click (SystemSoundType.click) + gentle haptic
-/// - Audio playback / slow replay: 100% silent UI (pure tutor voice only)
+/// V4.5 Self-Designed Bundled Audio & Tactile Feedback (100% OS-independent!):
+/// - External UI Click (independent toggle): ② 现代 App 极轻点击 (ui_tick.wav) on dedicated player
 /// - Start Recording: gentle crystalline iPhone-style soft "ding~" (rec_soft_ding.wav)
-/// - Stop Recording: light haptic only (clean & quiet)
+/// - Stop Recording: quiet light haptic only
 /// - Single Pass (Alternating!): 🎹 温暖拇指琴「叮咚」 ⇄ 🎶 流利说「竖琴上行琶音」
 /// - Error / Retry: 🪵 温和木琴双降「咚咚」
 /// - Lesson Complete: 🎉 欢快木琴四连跳
@@ -14,7 +13,8 @@ class FeedbackService {
   FeedbackService._();
   static final FeedbackService instance = FeedbackService._();
 
-  final AudioPlayer _player = AudioPlayer();
+  final AudioPlayer _sfxPlayer = AudioPlayer();
+  final AudioPlayer _clickPlayer = AudioPlayer();
   bool _enableHaptics = true;
   bool _enableUiClickSound = true;
   bool _enableSoundEffects = true;
@@ -35,63 +35,71 @@ class FeedbackService {
   Future<void> _ensureAudioReady() async {
     if (_audioConfigured) return;
     _audioConfigured = true;
+    final ctx = AudioContext(
+      iOS: AudioContextIOS(
+        category: AVAudioSessionCategory.playback,
+        options: const {
+          AVAudioSessionOptions.defaultToSpeaker,
+          AVAudioSessionOptions.mixWithOthers,
+        },
+      ),
+      android: const AudioContextAndroid(
+        isSpeakerphoneOn: false,
+        stayAwake: false,
+        contentType: AndroidContentType.sonification,
+        usageType: AndroidUsageType.assistanceSonification,
+        audioFocus: AndroidAudioFocus.none,
+      ),
+    );
     try {
-      await _player.setAudioContext(
-        AudioContext(
-          iOS: AudioContextIOS(
-            category: AVAudioSessionCategory.playback,
-            options: const {
-              AVAudioSessionOptions.defaultToSpeaker,
-              AVAudioSessionOptions.mixWithOthers,
-            },
-          ),
-          android: const AudioContextAndroid(
-            isSpeakerphoneOn: false,
-            stayAwake: false,
-            contentType: AndroidContentType.sonification,
-            usageType: AndroidUsageType.assistanceSonification,
-            audioFocus: AndroidAudioFocus.none,
-          ),
-        ),
-      );
-      await _player.setReleaseMode(ReleaseMode.stop);
-      await _player.setVolume(0.90);
-    } catch (_) {
-      // Ignore if platform rejects audio context
-    }
+      await _sfxPlayer.setAudioContext(ctx);
+      await _sfxPlayer.setReleaseMode(ReleaseMode.stop);
+      await _clickPlayer.setAudioContext(ctx);
+      await _clickPlayer.setReleaseMode(ReleaseMode.stop);
+    } catch (_) {}
   }
 
-  Future<void> _playAsset(String assetPath, {double volume = 0.88}) async {
+  Future<void> _playSfx(String assetPath, {double volume = 0.88}) async {
     try {
       await _ensureAudioReady();
-      await _player.stop();
-      await _player.setVolume(volume);
-      await _player.play(
+      await _sfxPlayer.stop();
+      await _sfxPlayer.setVolume(volume);
+      await _sfxPlayer.play(
         AssetSource(assetPath),
         mode: PlayerMode.mediaPlayer,
       );
-    } catch (_) {
-      // Never crash UI on sound playback failure
-    }
+    } catch (_) {}
   }
 
-  /// Native OS app touch click + light haptic (independently toggled by enableUiClickSound!)
+  Future<void> _playClick() async {
+    try {
+      await _ensureAudioReady();
+      await _clickPlayer.stop();
+      await _clickPlayer.setVolume(0.45);
+      await _clickPlayer.play(
+        AssetSource('sounds/ui_tick.wav'),
+        mode: PlayerMode.mediaPlayer,
+      );
+    } catch (_) {}
+  }
+
+  /// Self-designed modern App ultra-light UI click (independently toggled by enableUiClickSound!)
   void tap({bool forceHaptic = false, bool forceSound = false}) {
     if (_enableHaptics || forceHaptic) {
       HapticFeedback.lightImpact();
     }
     if (_enableUiClickSound || forceSound) {
-      SystemSound.play(SystemSoundType.click);
+      _playClick();
     }
   }
 
-  /// Native OS selection click + crisp haptic (independently toggled by enableUiClickSound!)
+  /// Self-designed modern App ultra-light UI click on card/tab selection
   void select() {
     if (_enableHaptics) {
       HapticFeedback.selectionClick();
     }
     if (_enableUiClickSound) {
-      SystemSound.play(SystemSoundType.click);
+      _playClick();
     }
   }
 
@@ -101,7 +109,7 @@ class FeedbackService {
       HapticFeedback.lightImpact();
     }
     if (_enableSoundEffects) {
-      _playAsset('sounds/rec_soft_ding.wav', volume: 0.55);
+      _playSfx('sounds/rec_soft_ding.wav', volume: 0.55);
     }
   }
 
@@ -121,7 +129,7 @@ class FeedbackService {
       final asset =
           _alternatingOkAssets[_okAltCounter % _alternatingOkAssets.length];
       _okAltCounter++;
-      _playAsset(asset, volume: 0.88);
+      _playSfx(asset, volume: 0.88);
     }
   }
 
@@ -131,7 +139,7 @@ class FeedbackService {
       HapticFeedback.heavyImpact();
     }
     if (_enableSoundEffects || forceSound) {
-      _playAsset('sounds/err_wood_drop.wav', volume: 0.84);
+      _playSfx('sounds/err_wood_drop.wav', volume: 0.84);
     }
   }
 
@@ -141,7 +149,7 @@ class FeedbackService {
       HapticFeedback.mediumImpact();
     }
     if (_enableSoundEffects || forceSound) {
-      _playAsset('sounds/win_bouncy_fanfare.wav', volume: 0.92);
+      _playSfx('sounds/win_bouncy_fanfare.wav', volume: 0.92);
     }
   }
 }

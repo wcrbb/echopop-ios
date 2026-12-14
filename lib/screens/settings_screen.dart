@@ -108,6 +108,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _reminderEndHour = s.reminderEndHour;
     _reminderCount = s.reminderCount;
     _reminderSmartStop = s.reminderSmartStop;
+    _lanHosting = _lanSync.isHosting;
+    _myWifiIp = _lanSync.localIp;
+    if (_lanHosting && _myWifiIp != null) {
+      _lanStatusMsg = '✅ 同一 Wi-Fi 自动同步已开启（本机 IP: $_myWifiIp），两台设备同时打开 App 即自动合并！';
+    }
   }
 
   @override
@@ -119,7 +124,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _sttKeyCtrl.dispose();
     _sttModelCtrl.dispose();
     _lanIpCtrl.dispose();
-    _lanSync.stopHosting();
     if (_testingMic) {
       widget.voice.stopRecording(tailDelayMs: 0);
     }

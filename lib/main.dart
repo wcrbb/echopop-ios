@@ -12,6 +12,7 @@ import 'screens/reinforce_tab.dart';
 import 'screens/settings_screen.dart';
 import 'services/dictionary_service.dart';
 import 'services/feedback_service.dart';
+import 'services/lan_sync_service.dart';
 import 'services/reminder_service.dart';
 import 'services/storage_service.dart';
 import 'services/voice_service.dart';
@@ -29,11 +30,14 @@ class SpeakEasyApp extends StatefulWidget {
   State<SpeakEasyApp> createState() => _SpeakEasyAppState();
 }
 
-class _SpeakEasyAppState extends State<SpeakEasyApp> {
+class _SpeakEasyAppState extends State<SpeakEasyApp>
+    with WidgetsBindingObserver {
   final StorageService _storage = StorageService();
   final VoiceService _voice = VoiceService();
   final ReminderService _reminders = ReminderService();
   final DictionaryService _dictionary = DictionaryService();
+  final GlobalKey<ScaffoldMessengerState> _messengerKey =
+      GlobalKey<ScaffoldMessengerState>();
 
   bool _loading = true;
   int _tabIndex = 0; // Clean 3 Tabs ONLY: 0: 学习, 1: 实战, 2: 强化
@@ -47,7 +51,46 @@ class _SpeakEasyAppState extends State<SpeakEasyApp> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _bootstrap();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    LanSyncService.instance.stopHosting();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (_loading) return;
+    if (state == AppLifecycleState.resumed) {
+      _triggerAutoWifiSync();
+    } else if (state == AppLifecycleState.paused) {
+      LanSyncService.instance.stopHosting();
+    }
+  }
+
+  Future<void> _triggerAutoWifiSync({bool force = false}) async {
+    final peer = await LanSyncService.instance.autoSyncOnSameWifi(
+      storage: _storage,
+      force: force,
+      onSyncedCallback: () async {
+        await _reloadAll();
+      },
+    );
+    if (peer != null && mounted) {
+      _messengerKey.currentState
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text('🔄 已在同一 Wi-Fi 下与「${peer.deviceName}」自动同步进度'),
+            duration: const Duration(seconds: 3),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+    }
   }
 
   CourseBook get _activeBook {
@@ -133,6 +176,7 @@ class _SpeakEasyAppState extends State<SpeakEasyApp> {
       _loading = false;
     });
     _syncReminders();
+    _triggerAutoWifiSync(force: true);
   }
 
   Future<void> _syncReminders() async {
@@ -171,6 +215,7 @@ class _SpeakEasyAppState extends State<SpeakEasyApp> {
       _mistakes = _storage.getMistakes();
     });
     _syncReminders();
+    _triggerAutoWifiSync();
   }
 
   void _openCourseSwitcherModal(BuildContext ctx) {
@@ -395,6 +440,7 @@ class _SpeakEasyAppState extends State<SpeakEasyApp> {
     final themeData = AppThemes.byId(_settings.themeId).toThemeData();
 
     return MaterialApp(
+      scaffoldMessengerKey: _messengerKey,
       title: '开口说',
       debugShowCheckedModeBanner: false,
       theme: themeData,

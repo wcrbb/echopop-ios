@@ -22,6 +22,10 @@ class DiscoveredLanPeer {
 /// 3) Also displays local IP address for instant direct connection even on AP-isolated routers
 /// 4) Performs a smart bidirectional UNION merge so BOTH devices get the complete latest progress!
 class LanSyncService {
+  LanSyncService._();
+  static final LanSyncService instance = LanSyncService._();
+  factory LanSyncService() => instance;
+
   static const int syncHttpPort = 45888;
   static const int discoveryUdpPort = 45889;
 
@@ -29,6 +33,8 @@ class LanSyncService {
   RawDatagramSocket? _udp;
   Timer? _beaconTimer;
   String? localIp;
+  bool _autoSyncBusy = false;
+  DateTime? _lastAutoSyncAt;
 
   bool get isHosting => _server != null;
 
@@ -63,6 +69,48 @@ class LanSyncService {
       }
     } catch (_) {}
     return null;
+  }
+
+  /// Automatic background Wi-Fi sync: starts hosting + scans same Wi-Fi for another EchoPop device
+  /// and silently performs 2-way union merge with a 12s cooldown to avoid ping-pong loops.
+  Future<DiscoveredLanPeer?> autoSyncOnSameWifi({
+    required StorageService storage,
+    required Future<void> Function() onSyncedCallback,
+    bool force = false,
+  }) async {
+    if (_autoSyncBusy) return null;
+    if (!force &&
+        _lastAutoSyncAt != null &&
+        DateTime.now().difference(_lastAutoSyncAt!).inSeconds < 12) {
+      return null;
+    }
+    _autoSyncBusy = true;
+    try {
+      if (!isHosting) {
+        try {
+          await startHosting(
+            storage: storage,
+            onSyncedCallback: () async {
+              _lastAutoSyncAt = DateTime.now();
+              await onSyncedCallback();
+            },
+          );
+        } catch (_) {
+          return null;
+        }
+      }
+      final peers = await scanPeers();
+      if (peers.isEmpty) return null;
+      final peer = peers.first;
+      await syncBidirectionalWithIp(targetIp: peer.ip, storage: storage);
+      _lastAutoSyncAt = DateTime.now();
+      await onSyncedCallback();
+      return peer;
+    } catch (_) {
+      return null;
+    } finally {
+      _autoSyncBusy = false;
+    }
   }
 
   /// Starts hosting on the local Wi-Fi network so the other device can discover & 2-way sync in 1 tap.
