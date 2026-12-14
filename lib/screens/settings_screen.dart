@@ -59,6 +59,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late bool _blindListening;
   late bool _autoPlay;
   late bool _enableHaptics;
+  late bool _enableUiClickSound;
   late bool _enableSoundEffects;
   late bool _reminderEnabled;
   late int _reminderStartHour;
@@ -100,6 +101,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _blindListening = s.blindListening;
     _autoPlay = s.autoPlayAiVoice;
     _enableHaptics = s.enableHaptics;
+    _enableUiClickSound = s.enableUiClickSound;
     _enableSoundEffects = s.enableSoundEffects;
     _reminderEnabled = s.reminderEnabled;
     _reminderStartHour = s.reminderStartHour;
@@ -316,6 +318,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       blindListening: _blindListening,
       autoPlayAiVoice: _autoPlay,
       enableHaptics: _enableHaptics,
+      enableUiClickSound: _enableUiClickSound,
       enableSoundEffects: _enableSoundEffects,
       reminderEnabled: _reminderEnabled,
       reminderStartHour: _reminderStartHour,
@@ -992,8 +995,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('🔔 按键与答题音效'),
-                subtitle: const Text('点词轻音、答对清脆叮咚、答错柔和提示音（可随时关闭）'),
+                title: const Text('👆 外部界面点击提示音'),
+                subtitle: const Text('控制主线卡片、标签栏与普通按钮的系统点击声（可单独关闭）'),
+                value: _enableUiClickSound,
+                onChanged: (v) {
+                  setState(() => _enableUiClickSound = v);
+                  if (v) FeedbackService.instance.tap(forceSound: true);
+                },
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('🔔 学习内录音与答题过关音效'),
+                subtitle: const Text('控制轻柔录音叮、拇指琴/竖琴交替过关、错题与通关音效（独立开关）'),
                 value: _enableSoundEffects,
                 onChanged: (v) {
                   setState(() => _enableSoundEffects = v);

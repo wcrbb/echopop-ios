@@ -17,6 +17,7 @@ class AppSettings {
   final bool blindListening;
   final bool autoPlayAiVoice;
   final bool enableHaptics;
+  final bool enableUiClickSound;
   final bool enableSoundEffects;
   // Daily reminder settings
   final bool reminderEnabled;
@@ -44,6 +45,7 @@ class AppSettings {
     this.blindListening = false,
     this.autoPlayAiVoice = true,
     this.enableHaptics = true,
+    this.enableUiClickSound = true,
     this.enableSoundEffects = true,
     this.reminderEnabled = true,
     this.reminderStartHour = 9,
@@ -86,6 +88,7 @@ class AppSettings {
     bool? blindListening,
     bool? autoPlayAiVoice,
     bool? enableHaptics,
+    bool? enableUiClickSound,
     bool? enableSoundEffects,
     bool? reminderEnabled,
     int? reminderStartHour,
@@ -112,6 +115,7 @@ class AppSettings {
       blindListening: blindListening ?? this.blindListening,
       autoPlayAiVoice: autoPlayAiVoice ?? this.autoPlayAiVoice,
       enableHaptics: enableHaptics ?? this.enableHaptics,
+      enableUiClickSound: enableUiClickSound ?? this.enableUiClickSound,
       enableSoundEffects: enableSoundEffects ?? this.enableSoundEffects,
       reminderEnabled: reminderEnabled ?? this.reminderEnabled,
       reminderStartHour: reminderStartHour ?? this.reminderStartHour,
@@ -140,6 +144,7 @@ class AppSettings {
         'blindListening': blindListening,
         'autoPlayAiVoice': autoPlayAiVoice,
         'enableHaptics': enableHaptics,
+        'enableUiClickSound': enableUiClickSound,
         'enableSoundEffects': enableSoundEffects,
         'reminderEnabled': reminderEnabled,
         'reminderStartHour': reminderStartHour,
@@ -171,6 +176,7 @@ class AppSettings {
       blindListening: json['blindListening'] as bool? ?? false,
       autoPlayAiVoice: json['autoPlayAiVoice'] as bool? ?? true,
       enableHaptics: json['enableHaptics'] as bool? ?? true,
+      enableUiClickSound: json['enableUiClickSound'] as bool? ?? true,
       enableSoundEffects: json['enableSoundEffects'] as bool? ?? true,
       reminderEnabled: json['reminderEnabled'] as bool? ?? true,
       reminderStartHour: json['reminderStartHour'] as int? ?? 9,

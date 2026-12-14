@@ -16,6 +16,7 @@ class FeedbackService {
 
   final AudioPlayer _player = AudioPlayer();
   bool _enableHaptics = true;
+  bool _enableUiClickSound = true;
   bool _enableSoundEffects = true;
   bool _audioConfigured = false;
   int _okAltCounter = 0;
@@ -27,6 +28,7 @@ class FeedbackService {
 
   void updateSettings(AppSettings settings) {
     _enableHaptics = settings.enableHaptics;
+    _enableUiClickSound = settings.enableUiClickSound;
     _enableSoundEffects = settings.enableSoundEffects;
   }
 
@@ -73,22 +75,22 @@ class FeedbackService {
     }
   }
 
-  /// Native OS app touch click + light haptic (never noisy!)
+  /// Native OS app touch click + light haptic (independently toggled by enableUiClickSound!)
   void tap({bool forceHaptic = false, bool forceSound = false}) {
     if (_enableHaptics || forceHaptic) {
       HapticFeedback.lightImpact();
     }
-    if (_enableSoundEffects || forceSound) {
+    if (_enableUiClickSound || forceSound) {
       SystemSound.play(SystemSoundType.click);
     }
   }
 
-  /// Native OS selection click + crisp haptic
+  /// Native OS selection click + crisp haptic (independently toggled by enableUiClickSound!)
   void select() {
     if (_enableHaptics) {
       HapticFeedback.selectionClick();
     }
-    if (_enableSoundEffects) {
+    if (_enableUiClickSound) {
       SystemSound.play(SystemSoundType.click);
     }
   }
