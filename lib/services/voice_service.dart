@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
@@ -42,6 +43,115 @@ class PronunciationResult {
 ///    - 300ms leading & trailing digital silence padding (eliminates Whisper edge word drops)
 /// 2) Whisper Context Guidance + Dead-Silence Guard (no phantom hallucinations on silence)
 /// 3) Phonetic Skeleton & Accent-Tolerant Scoring (evaluates spoken sound similarity, not strict spelling!)
+/// Background Worker Isolate for Kokoro-82M neural TTS synthesis & WAV writing.
+/// Keeps iOS/Android Main UI Thread 100% free (zero frame drops during dialogue card flips!).
+void _kokoroWorkerEntry(SendPort mainPort) {
+  final workerRx = ReceivePort();
+  mainPort.send(workerRx.sendPort);
+
+  sherpa.OfflineTts? tts;
+
+  void writeWavFile(String outPath, Float32List samples, int sampleRate) {
+    double maxAbs = 0.0;
+    for (int i = 0; i < samples.length; i++) {
+      final a = samples[i].abs();
+      if (a > maxAbs) maxAbs = a;
+    }
+    final gain = maxAbs > 0.02 ? (0.88 / maxAbs).clamp(0.6, 2.8) : 1.0;
+
+    final dataBytes = samples.length * 2;
+    final bd = ByteData(44 + dataBytes);
+    void writeAscii(int pos, String s) {
+      for (int i = 0; i < s.length; i++) {
+        bd.setUint8(pos + i, s.codeUnitAt(i));
+      }
+    }
+
+    writeAscii(0, 'RIFF');
+    bd.setUint32(4, 36 + dataBytes, Endian.little);
+    writeAscii(8, 'WAVE');
+    writeAscii(12, 'fmt ');
+    bd.setUint32(16, 16, Endian.little);
+    bd.setUint16(20, 1, Endian.little);
+    bd.setUint16(22, 1, Endian.little);
+    bd.setUint32(24, sampleRate, Endian.little);
+    bd.setUint32(28, sampleRate * 2, Endian.little);
+    bd.setUint16(32, 2, Endian.little);
+    bd.setUint16(34, 16, Endian.little);
+    writeAscii(36, 'data');
+    bd.setUint32(40, dataBytes, Endian.little);
+
+    for (int i = 0; i < samples.length; i++) {
+      final v = (samples[i] * gain * 32767.0).round().clamp(-32767, 32767);
+      bd.setInt16(44 + i * 2, v, Endian.little);
+    }
+
+    final tmpFile = File('$outPath.tmp');
+    tmpFile.writeAsBytesSync(bd.buffer.asUint8List(), flush: true);
+    tmpFile.renameSync(outPath);
+  }
+
+  workerRx.listen((dynamic rawMsg) {
+    if (rawMsg is! Map) return;
+    final cmd = rawMsg['cmd'];
+    final id = rawMsg['id'] as int? ?? 0;
+
+    if (cmd == 'init') {
+      try {
+        sherpa.initBindings();
+        final cfg = sherpa.OfflineTtsConfig(
+          model: sherpa.OfflineTtsModelConfig(
+            kokoro: sherpa.OfflineTtsKokoroModelConfig(
+              model: rawMsg['onnxPath'] as String,
+              voices: rawMsg['voicesPath'] as String,
+              tokens: rawMsg['tokensPath'] as String,
+              dataDir: rawMsg['espeakDir'] as String,
+            ),
+            numThreads: 2,
+            debug: false,
+          ),
+        );
+        tts = sherpa.OfflineTts(cfg);
+        mainPort.send({'id': id, 'ok': true});
+      } catch (e) {
+        tts = null;
+        mainPort.send({'id': id, 'ok': false, 'error': '$e'});
+      }
+      return;
+    }
+
+    if (cmd == 'synth') {
+      final outPath = rawMsg['outPath'] as String;
+      try {
+        final existing = File(outPath);
+        if (existing.existsSync() && existing.lengthSync() >= 200) {
+          mainPort.send({'id': id, 'ok': true, 'path': outPath});
+          return;
+        }
+        if (tts == null) {
+          mainPort.send({'id': id, 'ok': false});
+          return;
+        }
+        final generated = tts!.generate(
+          text: rawMsg['text'] as String,
+          sid: rawMsg['sid'] as int,
+          speed: (rawMsg['speed'] as num).toDouble(),
+        );
+        if (generated.samples.isNotEmpty) {
+          final formant = (rawMsg['formantRatio'] as num).toDouble();
+          final effectiveSr = (generated.sampleRate * formant).round();
+          writeWavFile(outPath, generated.samples, effectiveSr);
+          mainPort.send({'id': id, 'ok': true, 'path': outPath});
+        } else {
+          mainPort.send({'id': id, 'ok': false});
+        }
+      } catch (_) {
+        mainPort.send({'id': id, 'ok': false});
+      }
+    }
+  });
+}
+
 class VoiceService {
   final FlutterTts _tts = FlutterTts();
   final AudioRecorder _recorder = AudioRecorder();
@@ -57,11 +167,17 @@ class VoiceService {
   // Kokoro-82M Multi-Speaker Neural Human TTS Engine (11 studio voices, 100% free & offline!)
   static const String kokoroPackUrl =
       'https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-int8-en-v0_19.tar.bz2';
-  sherpa.OfflineTts? _kokoroTts;
+  Isolate? _kokoroIsolate;
+  ReceivePort? _kokoroMainRx;
+  SendPort? _kokoroWorkerPort;
+  final Map<int, Completer<Map<String, dynamic>>> _kokoroPending = {};
+  final Map<String, Future<String?>> _kokoroInflight = {};
+  int _kokoroSeq = 0;
+  int _speakTicket = 0;
   bool _kokoroInstalled = false;
   bool _downloadingKokoro = false;
 
-  bool get isKokoroReady => _kokoroTts != null && _kokoroInstalled;
+  bool get isKokoroReady => _kokoroWorkerPort != null && _kokoroInstalled;
   bool get isDownloadingKokoro => _downloadingKokoro;
 
   // Diagnostics exposed for Settings -> Tablet Mic Self-Test
@@ -154,7 +270,7 @@ class VoiceService {
   }
 
   Future<bool> _tryInitInstalledKokoro() async {
-    if (_kokoroTts != null) return true;
+    if (_kokoroWorkerPort != null && _kokoroInstalled) return true;
     try {
       final root = await _kokoroRootDir();
       if (!root.existsSync()) return false;
@@ -183,27 +299,127 @@ class VoiceService {
         return false;
       }
 
-      sherpa.initBindings();
-      final cfg = sherpa.OfflineTtsConfig(
-        model: sherpa.OfflineTtsModelConfig(
-          kokoro: sherpa.OfflineTtsKokoroModelConfig(
-            model: onnxPath,
-            voices: voicesPath,
-            tokens: tokensPath,
-            dataDir: espeakDir,
-          ),
-          numThreads: 2,
-          debug: false,
-        ),
-      );
-      _kokoroTts = sherpa.OfflineTts(cfg);
-      _kokoroInstalled = true;
-      return true;
+      final rx = ReceivePort();
+      final readyPort = Completer<SendPort>();
+      rx.listen((dynamic msg) {
+        if (msg is SendPort) {
+          if (!readyPort.isCompleted) readyPort.complete(msg);
+          return;
+        }
+        if (msg is Map) {
+          final id = msg['id'] as int? ?? 0;
+          final c = _kokoroPending.remove(id);
+          if (c != null && !c.isCompleted) {
+            c.complete(Map<String, dynamic>.from(msg));
+          }
+        }
+      });
+
+      _kokoroMainRx?.close();
+      _kokoroIsolate?.kill(priority: Isolate.immediate);
+      _kokoroMainRx = rx;
+      _kokoroIsolate = await Isolate.spawn(_kokoroWorkerEntry, rx.sendPort);
+      final workerPort =
+          await readyPort.future.timeout(const Duration(seconds: 10));
+
+      final initId = ++_kokoroSeq;
+      final initDone = Completer<Map<String, dynamic>>();
+      _kokoroPending[initId] = initDone;
+      workerPort.send({
+        'cmd': 'init',
+        'id': initId,
+        'onnxPath': onnxPath,
+        'voicesPath': voicesPath,
+        'tokensPath': tokensPath,
+        'espeakDir': espeakDir,
+      });
+
+      final resp = await initDone.future.timeout(const Duration(seconds: 25));
+      if (resp['ok'] == true) {
+        _kokoroWorkerPort = workerPort;
+        _kokoroInstalled = true;
+        return true;
+      }
+      _kokoroWorkerPort = null;
+      _kokoroInstalled = false;
+      return false;
     } catch (_) {
-      _kokoroTts = null;
+      _kokoroWorkerPort = null;
       _kokoroInstalled = false;
       return false;
     }
+  }
+
+  /// Synthesizes (or retrieves cached) Kokoro WAV completely off the UI thread.
+  Future<String?> _ensureKokoroWavPath(
+    String clean, {
+    required bool slow,
+    required AiTutorProfile activeTutor,
+  }) async {
+    final port = _kokoroWorkerPort;
+    if (port == null) return null;
+
+    final doc = await getApplicationSupportDirectory();
+    final cacheDir = Directory('${doc.path}/kokoro_audio_cache');
+    if (!cacheDir.existsSync()) cacheDir.createSync(recursive: true);
+
+    final cacheKey =
+        '${activeTutor.id}_${activeTutor.kokoroSid}_${slow ? "slow2" : "norm"}_${clean.toLowerCase()}';
+    final hash = sha256.convert(utf8.encode(cacheKey)).toString();
+    final outPath = '${cacheDir.path}/$hash.wav';
+    final wavFile = File(outPath);
+    if (wavFile.existsSync() && wavFile.lengthSync() >= 200) {
+      return outPath;
+    }
+
+    final inflight = _kokoroInflight[outPath];
+    if (inflight != null) return inflight;
+
+    final baseSpeed = slow ? 0.58 : 0.96;
+    final genSpeed =
+        ((baseSpeed * activeTutor.rateMultiplier) / activeTutor.voiceFormantRatio)
+            .clamp(0.48, 1.25);
+
+    final fut = () async {
+      try {
+        final id = ++_kokoroSeq;
+        final c = Completer<Map<String, dynamic>>();
+        _kokoroPending[id] = c;
+        port.send({
+          'cmd': 'synth',
+          'id': id,
+          'text': clean,
+          'sid': activeTutor.kokoroSid,
+          'speed': genSpeed,
+          'formantRatio': activeTutor.voiceFormantRatio,
+          'outPath': outPath,
+        });
+        final resp = await c.future.timeout(const Duration(seconds: 15));
+        if (resp['ok'] == true) return resp['path'] as String?;
+        return null;
+      } catch (_) {
+        return null;
+      } finally {
+        _kokoroInflight.remove(outPath);
+      }
+    }();
+
+    _kokoroInflight[outPath] = fut;
+    return fut;
+  }
+
+  /// Silently pre-synthesizes the next card's sentence in the background worker Isolate
+  /// so flipping to the next dialogue card plays instantaneously with zero lag!
+  Future<void> prewarm(
+    String text, {
+    bool slow = false,
+    AiTutorProfile? tutor,
+  }) async {
+    final clean = text.trim();
+    if (clean.isEmpty || _kokoroWorkerPort == null) return;
+    final activeTutor =
+        tutor ?? AiTutorProfile.byId(_latestSettings.activeTutorId);
+    await _ensureKokoroWavPath(clean, slow: slow, activeTutor: activeTutor);
   }
 
   /// One-tap download & background decompression of Kokoro-82M 11-Speaker Neural Human Voice Pack (~98MB).
@@ -283,51 +499,6 @@ class VoiceService {
     }
   }
 
-  File _writeKokoroWav(
-    String outPath,
-    Float32List samples,
-    int sampleRate,
-  ) {
-    // Normalize peak to loud, crisp -1.0 dBFS so volume is always rich and consistent
-    double maxAbs = 0.0;
-    for (int i = 0; i < samples.length; i++) {
-      final a = samples[i].abs();
-      if (a > maxAbs) maxAbs = a;
-    }
-    final gain = maxAbs > 0.02 ? (0.88 / maxAbs).clamp(0.6, 2.8) : 1.0;
-
-    final dataBytes = samples.length * 2;
-    final bd = ByteData(44 + dataBytes);
-    void writeAscii(int pos, String s) {
-      for (int i = 0; i < s.length; i++) {
-        bd.setUint8(pos + i, s.codeUnitAt(i));
-      }
-    }
-
-    writeAscii(0, 'RIFF');
-    bd.setUint32(4, 36 + dataBytes, Endian.little);
-    writeAscii(8, 'WAVE');
-    writeAscii(12, 'fmt ');
-    bd.setUint32(16, 16, Endian.little);
-    bd.setUint16(20, 1, Endian.little);
-    bd.setUint16(22, 1, Endian.little);
-    bd.setUint32(24, sampleRate, Endian.little);
-    bd.setUint32(28, sampleRate * 2, Endian.little);
-    bd.setUint16(32, 2, Endian.little);
-    bd.setUint16(34, 16, Endian.little);
-    writeAscii(36, 'data');
-    bd.setUint32(40, dataBytes, Endian.little);
-
-    for (int i = 0; i < samples.length; i++) {
-      final v = (samples[i] * gain * 32767.0).round().clamp(-32767, 32767);
-      bd.setInt16(44 + i * 2, v, Endian.little);
-    }
-
-    final f = File(outPath);
-    f.writeAsBytesSync(bd.buffer.asUint8List(), flush: true);
-    return f;
-  }
-
   Future<void> _discoverNativeVoices() async {
     try {
       final raw = await _tts.getVoices;
@@ -374,8 +545,10 @@ class VoiceService {
   }) async {
     final clean = text.trim();
     if (clean.isEmpty) return;
+    final ticket = ++_speakTicket;
 
     await init();
+    if (ticket != _speakTicket) return;
     await _restoreLoudspeakerRoute();
     await _player.stop();
     await _tts.stop();
@@ -383,39 +556,19 @@ class VoiceService {
     final activeTutor =
         tutor ?? AiTutorProfile.byId(_latestSettings.activeTutorId);
 
-    // 1. Primary: Kokoro-82M Multi-Speaker Neural Human Voice (distinct male, female & child voices!)
-    if (_kokoroTts != null) {
+    // 1. Primary: Kokoro-82M Multi-Speaker Neural Human Voice (100% off-UI-thread Worker Isolate!)
+    if (_kokoroWorkerPort != null) {
       try {
-        final doc = await getApplicationSupportDirectory();
-        final cacheDir = Directory('${doc.path}/kokoro_audio_cache');
-        if (!cacheDir.existsSync()) cacheDir.createSync(recursive: true);
-
-        final cacheKey =
-            '${activeTutor.id}_${activeTutor.kokoroSid}_${slow ? "slow2" : "norm"}_${clean.toLowerCase()}';
-        final hash = sha256.convert(utf8.encode(cacheKey)).toString();
-        final wavFile = File('${cacheDir.path}/$hash.wav');
-
-        if (!wavFile.existsSync() || wavFile.lengthSync() < 200) {
-          // True crystal-clear slow syllable speed (0.58) vs natural speed (0.96)
-          final baseSpeed = slow ? 0.58 : 0.96;
-          final genSpeed = (baseSpeed * activeTutor.rateMultiplier) /
-              activeTutor.voiceFormantRatio;
-          final generated = _kokoroTts!.generate(
-            text: clean,
-            sid: activeTutor.kokoroSid,
-            speed: genSpeed.clamp(0.48, 1.25),
-          );
-          if (generated.samples.isNotEmpty) {
-            final effectiveSr =
-                (generated.sampleRate * activeTutor.voiceFormantRatio).round();
-            _writeKokoroWav(wavFile.path, generated.samples, effectiveSr);
-          }
-        }
-
-        if (wavFile.existsSync() && wavFile.lengthSync() >= 200) {
+        final wavPath = await _ensureKokoroWavPath(
+          clean,
+          slow: slow,
+          activeTutor: activeTutor,
+        );
+        if (ticket != _speakTicket) return;
+        if (wavPath != null) {
           await _player.setVolume(1.0);
           await _player.setPlaybackRate(1.0);
-          await _player.play(DeviceFileSource(wavFile.path));
+          await _player.play(DeviceFileSource(wavPath));
           return;
         }
       } catch (_) {}

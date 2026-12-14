@@ -119,10 +119,19 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
   List<String> _spellPool = [];
   List<int> _spellUsedPoolIdx = [];
   bool? _spellOk;
+  bool _spellHintUsed = false;
+  bool _spellRevealFull = false;
 
   // Listen-pick interactive state
   String? _listenPicked;
   bool? _listenOk;
+
+  // Dialogue inline tapped-word capsule state (Duolingo-style tap word -> speak immediately!)
+  String? _tappedWordClean;
+  String? _tappedWordPhonetic;
+  String? _tappedWordZh;
+  String? _tappedWordKey;
+  AiTutorProfile? _tappedWordTutor;
 
   // Post-report weakness drill state
   bool _inWeaknessDrill = false;
@@ -284,6 +293,13 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
     _spellKeyCtrl.clear();
     _spellOk = null;
     _spellUsedPoolIdx = [];
+    _spellHintUsed = false;
+    _spellRevealFull = false;
+    _tappedWordClean = null;
+    _tappedWordPhonetic = null;
+    _tappedWordZh = null;
+    _tappedWordKey = null;
+    _tappedWordTutor = null;
 
     if (c.type == _CardType.wordSpell) {
       final target = _cleanAlphaForSpell(c.en);
@@ -303,6 +319,11 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         widget.voice.speak(c.en, slow: false, tutor: c.tutor);
+        // Silently pre-synthesize the next card in the background worker Isolate so flipping is 0ms lag!
+        if (index + 1 < _cards.length) {
+          final nextCard = _cards[index + 1];
+          widget.voice.prewarm(nextCard.en, slow: false, tutor: nextCard.tutor);
+        }
       });
     }
   }
@@ -481,7 +502,26 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
     }
   }
 
-  /// Instant word lookup + slow pronunciation bottom sheet (available EVEN BEFORE recording!)
+  /// Duolingo-style instant single-word pronunciation + lightweight inline capsule (zero modal interruption!)
+  void _onTapDialogueWord(
+    String rawWord,
+    String tokenKey,
+    AiTutorProfile tutor,
+  ) {
+    final clean = rawWord.replaceAll(RegExp(r"[^a-zA-Z']"), '');
+    if (clean.isEmpty) return;
+    final entry = widget.dictionary.lookup(clean);
+    widget.voice.speak(clean, slow: false, tutor: tutor);
+    setState(() {
+      _tappedWordClean = clean;
+      _tappedWordPhonetic = entry?.phonetic ?? '';
+      _tappedWordZh = entry?.zh ?? '';
+      _tappedWordKey = tokenKey;
+      _tappedWordTutor = tutor;
+    });
+  }
+
+  /// Instant word lookup + slow pronunciation bottom sheet (kept for deep letter breakdown if needed)
   void _showSingleWordDrillSheet(String rawWord, AiTutorProfile tutor) {
     FeedbackService.instance.select();
     final clean = rawWord.replaceAll(RegExp(r"[^a-zA-Z']"), '');
@@ -567,6 +607,95 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
   }
 
   // ---- Spelling Card Logic ----
+
+  void _recordSpellHintConsolidation(_BlindCard card) {
+    if (_spellHintUsed) return;
+    _spellHintUsed = true;
+    _addWeakPoint(card, '拼写时使用了提示，已加入「🟢 待巩固」');
+    widget.storage.addConsolidation(
+      lessonDay: widget.lesson.legacyDay,
+      type: 'spell',
+      promptZh: card.zh,
+      targetEn: card.en,
+    );
+  }
+
+  void _onTapSpellHintOneLetter(_BlindCard card) {
+    if (_spellOk == true) return;
+    final target = _cleanAlphaForSpell(card.en);
+    if (target.isEmpty) return;
+
+    FeedbackService.instance.select();
+    _recordSpellHintConsolidation(card);
+
+    if (_spellUseKeyboard) {
+      final typed = _cleanAlphaForSpell(_spellKeyCtrl.text);
+      int matchLen = 0;
+      while (matchLen < typed.length &&
+          matchLen < target.length &&
+          typed[matchLen] == target[matchLen]) {
+        matchLen++;
+      }
+      final nextLen = (matchLen + 1).clamp(1, target.length);
+      final hinted = target.substring(0, nextLen);
+      setState(() {
+        _spellKeyCtrl.text = hinted;
+        _spellKeyCtrl.selection =
+            TextSelection.collapsed(offset: hinted.length);
+        _spellOk = null;
+      });
+      if (nextLen == target.length) {
+        _checkSpellKeyboard(card);
+      }
+      return;
+    }
+
+    // Tile mode: preserve correct prefix, clear any wrong tail, then auto-place the next exact letter
+    int matchLen = 0;
+    while (matchLen < _spellUsedPoolIdx.length &&
+        matchLen < target.length &&
+        _spellPool[_spellUsedPoolIdx[matchLen]] == target[matchLen]) {
+      matchLen++;
+    }
+    final nextUsed = _spellUsedPoolIdx.sublist(0, matchLen);
+    if (matchLen < target.length) {
+      final wantedChar = target[matchLen];
+      int foundIdx = -1;
+      for (int i = 0; i < _spellPool.length; i++) {
+        if (!nextUsed.contains(i) && _spellPool[i] == wantedChar) {
+          foundIdx = i;
+          break;
+        }
+      }
+      if (foundIdx != -1) {
+        nextUsed.add(foundIdx);
+      }
+    }
+
+    setState(() {
+      _spellUsedPoolIdx = nextUsed;
+      _spellOk = null;
+    });
+
+    if (_spellUsedPoolIdx.length == target.length) {
+      final built = _spellUsedPoolIdx.map((i) => _spellPool[i]).join('');
+      if (built == target) {
+        FeedbackService.instance.correct();
+        widget.voice.speak(card.en, slow: false, tutor: card.tutor);
+        _passedCards.add(_idx);
+        setState(() => _spellOk = true);
+      }
+    }
+  }
+
+  void _onTapSpellRevealFull(_BlindCard card) {
+    FeedbackService.instance.select();
+    _recordSpellHintConsolidation(card);
+    widget.voice.speak(card.en, slow: true, tutor: card.tutor);
+    setState(() {
+      _spellRevealFull = true;
+    });
+  }
 
   void _onTapSpellTile(int poolIdx, _BlindCard card) {
     if (_spellOk == true) return;
@@ -961,11 +1090,11 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
 
     return Column(
       children: [
-        // Whole Card Tap-Anywhere to Replay Audio (pure voice, zero extra click!)
+        // Whole Card Tap-Anywhere to Replay Slow Audio (pure voice, zero extra click!)
         InkWell(
           borderRadius: BorderRadius.circular(24),
           onTap: () {
-            widget.voice.speak(card.en, slow: false, tutor: card.tutor);
+            widget.voice.speak(card.en, slow: true, tutor: card.tutor);
           },
           onLongPress: () {
             widget.voice.speak(card.en, slow: true, tutor: card.tutor);
@@ -1039,7 +1168,7 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    '长按慢读',
+                    '点卡片慢读 · 点下方 ▶ 正常读',
                     style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant),
                   ),
                 ],
@@ -1123,26 +1252,92 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
         ),
         const SizedBox(height: 18),
 
-        // Toggle between Tile Tap & Keyboard Typing
-        Align(
-          alignment: Alignment.centerRight,
-          child: TextButton.icon(
-            onPressed: () {
-              FeedbackService.instance.select();
-              setState(() {
-                _spellUseKeyboard = !_spellUseKeyboard;
-                _spellOk = null;
-              });
-            },
-            icon: Icon(
-              _spellUseKeyboard
-                  ? Icons.touch_app_rounded
-                  : Icons.keyboard_alt_outlined,
-              size: 17,
+        // Hint toolbar + Toggle between Tile Tap & Keyboard Typing
+        Row(
+          children: [
+            if (_spellOk != true) ...[
+              TextButton.icon(
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  foregroundColor: const Color(0xFF1E9E54),
+                ),
+                onPressed: () => _onTapSpellHintOneLetter(card),
+                icon: const Icon(Icons.lightbulb_outline_rounded, size: 17),
+                label: const Text('提示一格'),
+              ),
+              TextButton.icon(
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  foregroundColor: Colors.amber.shade800,
+                ),
+                onPressed: () => _onTapSpellRevealFull(card),
+                icon: const Icon(Icons.visibility_outlined, size: 17),
+                label: const Text('看拼写'),
+              ),
+            ],
+            const Spacer(),
+            TextButton.icon(
+              style: TextButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+              ),
+              onPressed: () {
+                FeedbackService.instance.select();
+                setState(() {
+                  _spellUseKeyboard = !_spellUseKeyboard;
+                  _spellOk = null;
+                });
+              },
+              icon: Icon(
+                _spellUseKeyboard
+                    ? Icons.touch_app_rounded
+                    : Icons.keyboard_alt_outlined,
+                size: 17,
+              ),
+              label: Text(_spellUseKeyboard ? '字母块' : '键盘打'),
             ),
-            label: Text(_spellUseKeyboard ? '切换点选字母块' : '⌨️ 切换键盘手打'),
-          ),
+          ],
         ),
+
+        if (_spellRevealFull && _spellOk != true) ...[
+          Container(
+            width: double.infinity,
+            margin: const EdgeInsets.only(bottom: 14),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: Colors.amber.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: Colors.amber.shade700.withValues(alpha: 0.45),
+              ),
+            ),
+            child: Column(
+              children: [
+                Text(
+                  '👀 完整拼写：${card.en}（${target.split('').join(' · ')}）',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.amber.shade900,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '照着拼一遍加深记忆 · 已自动记入「🟢 待巩固」',
+                  style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant),
+                ),
+              ],
+            ),
+          ),
+        ] else if (_spellHintUsed && _spellOk != true) ...[
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Text(
+              '💡 已使用提示，本词已自动记入「🟢 待巩固」加强记忆',
+              style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant),
+            ),
+          ),
+        ],
 
         if (_spellUseKeyboard) ...[
           Row(
@@ -1322,14 +1517,30 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
             ],
           ),
         ] else
-          TextButton(
-            onPressed: () {
-              setState(() {
-                _spellUsedPoolIdx.clear();
-                _spellOk = null;
-              });
-            },
-            child: const Text('清空重拼'),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              TextButton(
+                onPressed: () {
+                  FeedbackService.instance.tap();
+                  setState(() {
+                    _spellUsedPoolIdx.clear();
+                    _spellKeyCtrl.clear();
+                    _spellOk = null;
+                  });
+                },
+                child: const Text('清空重拼'),
+              ),
+              const SizedBox(width: 14),
+              OutlinedButton.icon(
+                onPressed: () {
+                  FeedbackService.instance.tap();
+                  _goNextCard();
+                },
+                icon: const Icon(Icons.skip_next_rounded, size: 18),
+                label: const Text('跳过 / 下一题'),
+              ),
+            ],
           ),
       ],
     );
@@ -1477,6 +1688,10 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
     final passed = _passedCards.contains(_idx);
     final rawTokens =
         card.en.split(RegExp(r'\s+')).where((e) => e.isNotEmpty).toList();
+    final partnerTokens = (card.partnerEn ?? '')
+        .split(RegExp(r'\s+'))
+        .where((e) => e.isNotEmpty)
+        .toList();
 
     return Column(
       children: [
@@ -1484,7 +1699,7 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
           InkWell(
             borderRadius: BorderRadius.circular(16),
             onTap: () {
-              widget.voice.speak(card.partnerEn!, slow: false);
+              widget.voice.speak(card.partnerEn!, slow: true);
             },
             child: Container(
               width: double.infinity,
@@ -1497,23 +1712,54 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '上一句（${card.partnerSpeaker ?? "对方"} · 点整行听原声）',
+                    '上一句（${card.partnerSpeaker ?? "对方"} · 单点单词读词 · 点空白慢读整句）',
                     style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant),
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    card.partnerEn!,
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                    ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 4,
+                    runSpacing: 4,
+                    children: List.generate(partnerTokens.length, (i) {
+                      final tok = partnerTokens[i];
+                      final key = 'partner_$i';
+                      final selected = _tappedWordKey == key;
+                      return GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () =>
+                            _onTapDialogueWord(tok, key, card.tutor),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 4,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: selected
+                                ? const Color(0xFF28C76F).withValues(alpha: 0.22)
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            tok,
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: selected
+                                  ? const Color(0xFF1E9E54)
+                                  : cs.onSurface,
+                            ),
+                          ),
+                        ),
+                      );
+                    }),
                   ),
-                  if (card.partnerZh != null && card.partnerZh!.isNotEmpty)
+                  if (card.partnerZh != null && card.partnerZh!.isNotEmpty) ...[
+                    const SizedBox(height: 4),
                     Text(
                       card.partnerZh!,
                       style:
                           TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant),
                     ),
+                  ],
                 ],
               ),
             ),
@@ -1521,11 +1767,11 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
           const SizedBox(height: 14),
         ],
 
-        // Main Sentence Card (Tap blank area to hear full sentence; tap ANY word to see meaning!)
+        // Main Sentence Card (Tap blank area to hear SLOW full sentence; tap ANY word to hear THAT word!)
         InkWell(
           borderRadius: BorderRadius.circular(24),
           onTap: () {
-            widget.voice.speak(card.en, slow: false, tutor: card.tutor);
+            widget.voice.speak(card.en, slow: true, tutor: card.tutor);
           },
           child: Container(
             width: double.infinity,
@@ -1563,7 +1809,7 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: const Text(
-                      '🙈 复述模式：看中文或点空白听原声后直接开口说出',
+                      '🙈 复述模式：看中文，点卡片慢读，点 ▶ 正常读',
                       style:
                           TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
                     ),
@@ -1571,22 +1817,32 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
                 else if (res != null && res.wordMatches.isNotEmpty)
                   Wrap(
                     alignment: WrapAlignment.center,
-                    spacing: 6,
+                    spacing: 5,
                     runSpacing: 6,
-                    children: res.wordMatches.map((m) {
+                    children: List.generate(res.wordMatches.length, (i) {
+                      final m = res.wordMatches[i];
+                      final key = 'res_$i';
+                      final selected = _tappedWordKey == key;
                       final color = m.matched
                           ? const Color(0xFF1E9E54)
                           : (res.scorePercent >= 50
                               ? Colors.amber.shade800
                               : Colors.redAccent);
-                      return InkWell(
-                        borderRadius: BorderRadius.circular(8),
+                      return GestureDetector(
+                        behavior: HitTestBehavior.opaque,
                         onTap: () =>
-                            _showSingleWordDrillSheet(m.word, card.tutor),
-                        child: Padding(
+                            _onTapDialogueWord(m.word, key, card.tutor),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 140),
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 3,
+                            horizontal: 5,
                             vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: selected
+                                ? const Color(0xFF28C76F).withValues(alpha: 0.22)
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(8),
                           ),
                           child: Text(
                             m.word,
@@ -1601,34 +1857,118 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
                           ),
                         ),
                       );
-                    }).toList(),
+                    }),
                   )
                 else
                   Wrap(
                     alignment: WrapAlignment.center,
-                    spacing: 6,
+                    spacing: 5,
                     runSpacing: 6,
-                    children: rawTokens.map((tok) {
-                      return InkWell(
-                        borderRadius: BorderRadius.circular(8),
+                    children: List.generate(rawTokens.length, (i) {
+                      final tok = rawTokens[i];
+                      final key = 'main_$i';
+                      final selected = _tappedWordKey == key;
+                      return GestureDetector(
+                        behavior: HitTestBehavior.opaque,
                         onTap: () =>
-                            _showSingleWordDrillSheet(tok, card.tutor),
-                        child: Padding(
+                            _onTapDialogueWord(tok, key, card.tutor),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 140),
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 3,
+                            horizontal: 5,
                             vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: selected
+                                ? const Color(0xFF28C76F).withValues(alpha: 0.22)
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(8),
                           ),
                           child: Text(
                             tok,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 23,
                               fontWeight: FontWeight.w800,
+                              color: selected
+                                  ? const Color(0xFF1E9E54)
+                                  : cs.onSurface,
                             ),
                           ),
                         ),
                       );
-                    }).toList(),
+                    }),
                   ),
+
+                // Lightweight Duolingo-style inline capsule for the tapped word
+                if (_tappedWordClean != null) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 7,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF28C76F).withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: const Color(0xFF28C76F).withValues(alpha: 0.35),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            [
+                              _tappedWordClean!,
+                              if ((_tappedWordPhonetic ?? '').isNotEmpty)
+                                _tappedWordPhonetic!,
+                              if ((_tappedWordZh ?? '').isNotEmpty)
+                                _tappedWordZh!,
+                            ].join('  '),
+                            style: const TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF1E9E54),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        InkWell(
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: () {
+                            widget.voice.speak(
+                              _tappedWordClean!,
+                              slow: true,
+                              tutor: _tappedWordTutor ?? card.tutor,
+                            );
+                          },
+                          child: const Padding(
+                            padding: EdgeInsets.all(4),
+                            child: Text('🐢', style: TextStyle(fontSize: 15)),
+                          ),
+                        ),
+                        InkWell(
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: () {
+                            setState(() {
+                              _tappedWordClean = null;
+                              _tappedWordKey = null;
+                            });
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.all(4),
+                            child: Icon(
+                              Icons.close_rounded,
+                              size: 16,
+                              color: cs.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 12),
                 Text(
                   card.zh,
@@ -1637,7 +1977,7 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  '💡 点任意英文单词可看中文与字母拆解 · 点空白处重听整句',
+                  '💡 单点单词听该词 · 点卡片空白慢读整句 · 点下方 ▶ 正常读',
                   style: TextStyle(fontSize: 11, color: cs.primary),
                 ),
               ],
