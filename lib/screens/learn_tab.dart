@@ -9,6 +9,7 @@ import '../services/dictionary_service.dart';
 import '../services/feedback_service.dart';
 import '../services/storage_service.dart';
 import '../services/voice_service.dart';
+import '../widgets/patterned_background.dart';
 import 'liulishuo_player_screen.dart';
 import 'stage_player_screen.dart';
 
@@ -344,10 +345,12 @@ class _LearnTabState extends State<LearnTab> {
         : widget.activeBook.units.firstOrNull;
     final is180Main = widget.activeBook.id == 'roadmap_180';
 
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 820),
-        child: Stack(
+    return PatternedBackground(
+      patternId: widget.settings.backgroundPattern,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 820),
+          child: Stack(
           children: [
             Column(
               children: [
@@ -599,6 +602,7 @@ class _LearnTabState extends State<LearnTab> {
           ],
         ),
       ),
+    ),
     );
   }
 

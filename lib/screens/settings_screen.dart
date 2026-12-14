@@ -9,6 +9,7 @@ import '../services/reminder_service.dart';
 import '../services/storage_service.dart';
 import '../services/voice_service.dart';
 import '../theme/app_themes.dart';
+import '../widgets/patterned_background.dart';
 
 class SettingsScreen extends StatefulWidget {
   final AppSettings settings;
@@ -51,6 +52,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   late String _level;
   late String _themeId;
+  late String _backgroundPattern;
   late String _difficultyMode;
   late String _speakingTolerance;
   late String _ttsMode;
@@ -91,6 +93,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _sttModelCtrl = TextEditingController(text: s.sttModel);
     _level = s.level;
     _themeId = s.themeId;
+    _backgroundPattern = s.backgroundPattern;
     _difficultyMode = s.difficultyMode;
     _speakingTolerance = s.speakingTolerance;
     _ttsMode = s.ttsMode;
@@ -306,6 +309,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       sttModel: _sttModelCtrl.text.trim(),
       level: _level,
       themeId: _themeId,
+      backgroundPattern: _backgroundPattern,
       difficultyMode: _difficultyMode,
       speakingTolerance: _speakingTolerance,
       ttsMode: _ttsMode,
@@ -407,7 +411,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     selected: selected,
                     avatar: CircleAvatar(backgroundColor: th.dotColor, radius: 7),
                     label: Text(th.name),
-                    onSelected: (_) => setState(() => _themeId = th.id),
+                    onSelected: (_) {
+                      FeedbackService.instance.select();
+                      setState(() => _themeId = th.id);
+                    },
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 14),
+              const Text('✨ 背景底纹图案',
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: PatternedBackground.options.map((opt) {
+                  return ChoiceChip(
+                    selected: _backgroundPattern == opt.id,
+                    label: Text(opt.label),
+                    onSelected: (_) {
+                      FeedbackService.instance.select();
+                      setState(() => _backgroundPattern = opt.id);
+                    },
                   );
                 }).toList(),
               ),

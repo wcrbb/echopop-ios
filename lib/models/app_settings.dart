@@ -7,6 +7,7 @@ class AppSettings {
   final String sttModel;
   final String level; // A0, A2, B1
   final String themeId; // duo, ocean, teal, midnight, lavender, berry
+  final String backgroundPattern; // english_doodle, soft_hills, geo_dots, warm_grid, aurora_glow, none
   final String activeBookId;
   final String activeTutorId;
   final String difficultyMode; // easy, hard
@@ -33,6 +34,7 @@ class AppSettings {
     this.sttModel = 'FunAudioLLM/SenseVoiceSmall',
     this.level = 'A0',
     this.themeId = 'duo',
+    this.backgroundPattern = 'english_doodle',
     this.activeBookId = 'roadmap_180',
     this.activeTutorId = 'emma',
     this.difficultyMode = 'easy',
@@ -74,6 +76,7 @@ class AppSettings {
     String? sttModel,
     String? level,
     String? themeId,
+    String? backgroundPattern,
     String? activeBookId,
     String? activeTutorId,
     String? difficultyMode,
@@ -99,6 +102,7 @@ class AppSettings {
       sttModel: sttModel ?? this.sttModel,
       level: level ?? this.level,
       themeId: themeId ?? this.themeId,
+      backgroundPattern: backgroundPattern ?? this.backgroundPattern,
       activeBookId: activeBookId ?? this.activeBookId,
       activeTutorId: activeTutorId ?? this.activeTutorId,
       difficultyMode: difficultyMode ?? this.difficultyMode,
@@ -126,6 +130,7 @@ class AppSettings {
         'sttModel': sttModel,
         'level': level,
         'themeId': themeId,
+        'backgroundPattern': backgroundPattern,
         'activeBookId': activeBookId,
         'activeTutorId': activeTutorId,
         'difficultyMode': difficultyMode,
@@ -154,6 +159,7 @@ class AppSettings {
       sttModel: json['sttModel'] as String? ?? 'FunAudioLLM/SenseVoiceSmall',
       level: json['level'] as String? ?? 'A0',
       themeId: json['themeId'] as String? ?? 'duo',
+      backgroundPattern: json['backgroundPattern'] as String? ?? 'english_doodle',
       activeBookId: (json['activeBookId'] as String?) == 'social_core'
           ? 'roadmap_180'
           : (json['activeBookId'] as String? ?? 'roadmap_180'),

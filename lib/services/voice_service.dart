@@ -99,24 +99,49 @@ class VoiceService {
     _latestSettings = settings;
   }
 
+  /// Restores iOS AVAudioSession back to full-volume bottom loudspeaker
+  /// (fixes iOS routing audio to the tiny earpiece after microphone recording!).
+  Future<void> _restoreLoudspeakerRoute() async {
+    try {
+      await _player.setAudioContext(
+        AudioContext(
+          iOS: AudioContextIOS(
+            category: AVAudioSessionCategory.playback,
+            options: const {
+              AVAudioSessionOptions.defaultToSpeaker,
+              AVAudioSessionOptions.mixWithOthers,
+            },
+          ),
+          android: const AudioContextAndroid(
+            isSpeakerphoneOn: false,
+            stayAwake: false,
+            contentType: AndroidContentType.speech,
+            usageType: AndroidUsageType.media,
+            audioFocus: AndroidAudioFocus.gainTransientMayDuck,
+          ),
+        ),
+      );
+    } catch (_) {}
+    try {
+      await _tts.setIosAudioCategory(
+        IosTextToSpeechAudioCategory.playback,
+        [
+          IosTextToSpeechAudioCategoryOptions.allowBluetooth,
+          IosTextToSpeechAudioCategoryOptions.allowBluetoothA2DP,
+          IosTextToSpeechAudioCategoryOptions.defaultToSpeaker,
+        ],
+        IosTextToSpeechAudioMode.voicePrompt,
+      );
+    } catch (_) {}
+  }
+
   Future<void> init() async {
     if (!_ttsReady) {
       await _tts.setLanguage('en-US');
       await _tts.setPitch(1.0);
       await _tts.setVolume(1.0);
       await _tts.setSpeechRate(0.46);
-      try {
-        // iOS requires explicit shared audio category so TTS plays loudly even with hardware mute switch
-        await _tts.setIosAudioCategory(
-          IosTextToSpeechAudioCategory.playback,
-          [
-            IosTextToSpeechAudioCategoryOptions.allowBluetooth,
-            IosTextToSpeechAudioCategoryOptions.allowBluetoothA2DP,
-            IosTextToSpeechAudioCategoryOptions.defaultToSpeaker,
-          ],
-          IosTextToSpeechAudioMode.voicePrompt,
-        );
-      } catch (_) {}
+      await _restoreLoudspeakerRoute();
       await _discoverNativeVoices();
       await _tryInitInstalledKokoro();
       _ttsReady = true;
@@ -351,6 +376,7 @@ class VoiceService {
     if (clean.isEmpty) return;
 
     await init();
+    await _restoreLoudspeakerRoute();
     await _player.stop();
     await _tts.stop();
 
@@ -365,19 +391,19 @@ class VoiceService {
         if (!cacheDir.existsSync()) cacheDir.createSync(recursive: true);
 
         final cacheKey =
-            '${activeTutor.id}_${activeTutor.kokoroSid}_${slow ? "slow" : "norm"}_${clean.toLowerCase()}';
+            '${activeTutor.id}_${activeTutor.kokoroSid}_${slow ? "slow2" : "norm"}_${clean.toLowerCase()}';
         final hash = sha256.convert(utf8.encode(cacheKey)).toString();
         final wavFile = File('${cacheDir.path}/$hash.wav');
 
         if (!wavFile.existsSync() || wavFile.lengthSync() < 200) {
-          // Compensate duration when applying natural child formant upward shift
-          final baseSpeed = slow ? 0.80 : 0.98;
+          // True crystal-clear slow syllable speed (0.58) vs natural speed (0.96)
+          final baseSpeed = slow ? 0.58 : 0.96;
           final genSpeed = (baseSpeed * activeTutor.rateMultiplier) /
               activeTutor.voiceFormantRatio;
           final generated = _kokoroTts!.generate(
             text: clean,
             sid: activeTutor.kokoroSid,
-            speed: genSpeed.clamp(0.65, 1.25),
+            speed: genSpeed.clamp(0.48, 1.25),
           );
           if (generated.samples.isNotEmpty) {
             final effectiveSr =
@@ -400,7 +426,7 @@ class VoiceService {
         final cacheFile = await _getOrFetchYoudaoUsAudio(clean);
         if (cacheFile != null && cacheFile.existsSync()) {
           await _player.setVolume(1.0);
-          await _player.setPlaybackRate(slow ? 0.82 : 1.0);
+          await _player.setPlaybackRate(slow ? 0.65 : 1.0);
           await _player.play(DeviceFileSource(cacheFile.path));
           return;
         }
@@ -417,8 +443,8 @@ class VoiceService {
     } catch (_) {}
     await _tts.setVolume(1.0);
     await _tts.setPitch(activeTutor.pitch);
-    final baseRate = slow ? 0.36 : 0.48;
-    await _tts.setSpeechRate((baseRate * activeTutor.rateMultiplier).clamp(0.28, 0.62));
+    final baseRate = slow ? 0.26 : 0.48;
+    await _tts.setSpeechRate((baseRate * activeTutor.rateMultiplier).clamp(0.20, 0.62));
     await _tts.speak(clean);
   }
 
@@ -512,6 +538,8 @@ class VoiceService {
     }
     final path = await _recorder.stop();
     _isRecording = false;
+    // Immediately restore iOS loudspeaker audio session after mic stops!
+    await _restoreLoudspeakerRoute();
     final finalPath = path ?? _currentRecordPath;
     if (finalPath != null) {
       await _enhanceWavInPlace(finalPath);
@@ -617,6 +645,7 @@ class VoiceService {
 
   Future<void> playRecording(String path) async {
     if (!File(path).existsSync()) return;
+    await _restoreLoudspeakerRoute();
     await _tts.stop();
     await _player.stop();
     await _player.setVolume(1.0);

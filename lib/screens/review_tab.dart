@@ -363,12 +363,53 @@ class _ReviewTabState extends State<ReviewTab> {
                       icon: const Icon(Icons.today_rounded, size: 17),
                       label: Text('只刷今日错题 (${todayItems.length} 题)'),
                     ),
-                  if (selectedItems.isNotEmpty)
+                  if (selectedItems.isNotEmpty) ...[
                     FilledButton.tonalIcon(
                       onPressed: () => _startMistakeRetry(selectedItems),
                       icon: const Icon(Icons.checklist_rounded, size: 17),
                       label: Text(
                           '重刷已选 ${_selectedDays.length} 天 (${selectedItems.length} 题)'),
+                    ),
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.redAccent,
+                      ),
+                      onPressed: () async {
+                        final ok = await _confirmClearDialog(
+                          '删除已选 ${_selectedDays.length} 天错题？',
+                          '将永久删除已勾选的 ${selectedItems.length} 条错题记录。',
+                        );
+                        if (!ok) return;
+                        final remaining = widget.mistakes
+                            .where((m) => !_selectedDays.contains(m.lessonDay))
+                            .toList();
+                        await widget.storage.saveMistakes(remaining);
+                        _selectedDays.clear();
+                        widget.onDataChanged();
+                        if (mounted) setState(() {});
+                      },
+                      icon: const Icon(Icons.delete_sweep_rounded, size: 17),
+                      label: const Text('删除已选天数'),
+                    ),
+                  ],
+                  if (widget.mistakes.isNotEmpty)
+                    TextButton.icon(
+                      style: TextButton.styleFrom(
+                        foregroundColor: Colors.redAccent,
+                      ),
+                      onPressed: () async {
+                        final ok = await _confirmClearDialog(
+                          '清空全部错题本？',
+                          '确定要清空全部 ${widget.mistakes.length} 条旧错题记录吗？清空后无法恢复。',
+                        );
+                        if (!ok) return;
+                        await widget.storage.saveMistakes([]);
+                        _selectedDays.clear();
+                        widget.onDataChanged();
+                        if (mounted) setState(() {});
+                      },
+                      icon: const Icon(Icons.delete_forever_rounded, size: 17),
+                      label: const Text('一键清空全部'),
                     ),
                 ],
               ),
@@ -486,7 +527,29 @@ class _ReviewTabState extends State<ReviewTab> {
                     onPressed: () => _startMistakeRetry(items),
                     child: const Text('重刷本日'),
                   ),
-                  const SizedBox(width: 4),
+                  IconButton(
+                    tooltip: '删除本日全部错题',
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(
+                      Icons.delete_outline_rounded,
+                      size: 20,
+                      color: Colors.redAccent,
+                    ),
+                    onPressed: () async {
+                      final ok = await _confirmClearDialog(
+                        '删除 Day $day 全部错题？',
+                        '将清除 Day $day 共 ${items.length} 条错题记录。',
+                      );
+                      if (!ok) return;
+                      final remaining = widget.mistakes
+                          .where((m) => m.lessonDay != day)
+                          .toList();
+                      await widget.storage.saveMistakes(remaining);
+                      _selectedDays.remove(day);
+                      widget.onDataChanged();
+                      if (mounted) setState(() {});
+                    },
+                  ),
                   Icon(
                     expanded ? Icons.expand_less_rounded : Icons.expand_more_rounded,
                     color: cs.onSurfaceVariant,
@@ -556,6 +619,20 @@ class _ReviewTabState extends State<ReviewTab> {
                             icon: const Icon(Icons.play_arrow_rounded, size: 20),
                             onPressed: () => _startMistakeRetry([m]),
                           ),
+                          IconButton(
+                            tooltip: '删除此条错题',
+                            visualDensity: VisualDensity.compact,
+                            icon: const Icon(
+                              Icons.delete_outline_rounded,
+                              size: 19,
+                              color: Colors.redAccent,
+                            ),
+                            onPressed: () async {
+                              await widget.storage.deleteMistake(m.id);
+                              widget.onDataChanged();
+                              if (mounted) setState(() {});
+                            },
+                          ),
                         ],
                       ),
                     ),
@@ -566,6 +643,28 @@ class _ReviewTabState extends State<ReviewTab> {
         ],
       ),
     );
+  }
+
+  Future<bool> _confirmClearDialog(String title, String content) async {
+    final res = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: Text(content),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.redAccent),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('确定清除'),
+          ),
+        ],
+      ),
+    );
+    return res == true;
   }
 
   Widget _buildPhrasesList(ColorScheme cs, List<PhraseCard> due) {

@@ -32,7 +32,7 @@ jobs:
       - name: Build Unsigned Release iOS App
         run: |
           set -o pipefail
-          if ! flutter build ios --release --no-codesign --build-name=4.3.0 --build-number=23 2>&1 | tee build.log; then
+          if ! flutter build ios --release --no-codesign --build-name=4.4.0 --build-number=24 2>&1 | tee build.log; then
             echo "### Flutter iOS 编译错误明细" >> $GITHUB_STEP_SUMMARY
             echo '```text' >> $GITHUB_STEP_SUMMARY
             grep -E "Error:|error:|fatal error:" build.log | head -n 50 >> $GITHUB_STEP_SUMMARY || tail -n 60 build.log >> $GITHUB_STEP_SUMMARY
@@ -40,28 +40,28 @@ jobs:
             exit 1
           fi
 
-      - name: Package Payload into 开口说-iOS-v4.3.ipa (适配万能签/全能签)
+      - name: Package Payload into 开口说-iOS-v4.4.ipa (适配万能签/全能签)
         run: |
           /usr/libexec/PlistBuddy -c "Print :CFBundleDisplayName" build/ios/iphoneos/Runner.app/Info.plist
           mkdir -p dist/Payload
           cp -R build/ios/iphoneos/Runner.app dist/Payload/
           cd dist
-          zip -qry "开口说-iOS-v4.3.ipa" Payload
-          ls -lh "开口说-iOS-v4.3.ipa"
+          zip -qry "开口说-iOS-v4.4.ipa" Payload
+          ls -lh "开口说-iOS-v4.4.ipa"
 
-      - name: Upload 开口说-iOS-v4.3.ipa to Actions Artifacts
+      - name: Upload 开口说-iOS-v4.4.ipa to Actions Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: echopop-ios-v4.3-ipa
-          path: dist/开口说-iOS-v4.3.ipa
+          name: echopop-ios-v4.4-ipa
+          path: dist/开口说-iOS-v4.4.ipa
           if-no-files-found: error
 
       - name: Publish Direct Download IPA to GitHub Releases
         uses: softprops/action-gh-release@v2
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         with:
-          tag_name: v4.3.0
-          name: "开口说 EchoPop V4.3 (iOS 未签名 IPA · 万能签直装)"
-          body: "iPhone / iPad 直接点击下方 `开口说-iOS-v4.3.ipa` 下载，导入万能签/全能签签名即可本地安装使用；含连续梯度口语评分、按天折叠待巩固档案、严格一步解锁、独立 AI 加练包与 30 秒从容自动翻页。"
-          files: dist/开口说-iOS-v4.3.ipa
+          tag_name: v4.4.0
+          name: "开口说 EchoPop V4.4 (iOS 未签名 IPA · 万能签直装)"
+          body: "iPhone / iPad 直接点击下方 `开口说-iOS-v4.4.ipa` 下载，导入万能签/全能签签名即可本地安装使用；彻底修复 iOS 录音后声音切听筒变小问题，内置实感乐器交替音效、英语趣味暗纹背景、0.58 清晰慢读与错题/待巩固灵活清理。"
+          files: dist/开口说-iOS-v4.4.ipa
           overwrite_files: true

@@ -1,11 +1,13 @@
-import 'dart:math';
-import 'dart:typed_data';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/services.dart';
 import '../models/app_settings.dart';
 
-/// Tactile haptic feedback + crisp offline procedural sound effects.
-/// Both haptics and sound effects can be independently toggled in Settings.
+/// V4.4 Tactile Haptics + Bundled Studio Acoustic Instrument Sound Effects:
+/// - Start Recording: 🪵 轻脆木槌「嗒」 (rec_wood.wav)
+/// - Stop Recording: 轻快木槌落音 (rec_end.wav)
+/// - Single Pass (Alternating!): 🎹 温暖拇指琴「叮咚」 ⇄ 🎶 流利说高分「竖琴上行琶音」
+/// - Error / Retry: 🪵 温和木琴双降「咚咚」 (err_wood_drop.wav)
+/// - Lesson Complete: 🎉 欢快木琴四连跳 (win_bouncy_fanfare.wav)
 class FeedbackService {
   FeedbackService._();
   static final FeedbackService instance = FeedbackService._();
@@ -14,11 +16,12 @@ class FeedbackService {
   bool _enableHaptics = true;
   bool _enableSoundEffects = true;
   bool _audioConfigured = false;
+  int _okAltCounter = 0;
 
-  Uint8List? _tapWav;
-  Uint8List? _correctWav;
-  Uint8List? _wrongWav;
-  Uint8List? _completeWav;
+  static const List<String> _alternatingOkAssets = [
+    'sounds/ok_kalimba.wav',
+    'sounds/ok_lls_harp.wav',
+  ];
 
   void updateSettings(AppSettings settings) {
     _enableHaptics = settings.enableHaptics;
@@ -31,6 +34,13 @@ class FeedbackService {
     try {
       await _player.setAudioContext(
         AudioContext(
+          iOS: AudioContextIOS(
+            category: AVAudioSessionCategory.playback,
+            options: const {
+              AVAudioSessionOptions.defaultToSpeaker,
+              AVAudioSessionOptions.mixWithOthers,
+            },
+          ),
           android: const AudioContextAndroid(
             isSpeakerphoneOn: false,
             stayAwake: false,
@@ -41,30 +51,33 @@ class FeedbackService {
         ),
       );
       await _player.setReleaseMode(ReleaseMode.stop);
+      await _player.setVolume(0.95);
     } catch (_) {
       // Ignore if platform rejects audio context
     }
   }
 
-  Future<void> _playWav(Uint8List wav) async {
+  Future<void> _playAsset(String assetPath, {double volume = 0.92}) async {
     try {
       await _ensureAudioReady();
       await _player.stop();
-      await _player.play(BytesSource(wav), mode: PlayerMode.lowLatency);
+      await _player.setVolume(volume);
+      await _player.play(
+        AssetSource(assetPath),
+        mode: PlayerMode.mediaPlayer,
+      );
     } catch (_) {
       // Never crash UI on sound playback failure
     }
   }
 
+  /// Crisp warm wooden tactile click on day cards, tiles & buttons
   void tap({bool forceHaptic = false, bool forceSound = false}) {
     if (_enableHaptics || forceHaptic) {
       HapticFeedback.lightImpact();
     }
     if (_enableSoundEffects || forceSound) {
-      _tapWav ??= _buildMultiToneWav([
-        const _ToneSegment(freq: 840, durationMs: 22, amplitude: 0.20),
-      ]);
-      _playWav(_tapWav!);
+      _playAsset('sounds/rec_end.wav', volume: 0.52);
     }
   }
 
@@ -73,117 +86,60 @@ class FeedbackService {
       HapticFeedback.selectionClick();
     }
     if (_enableSoundEffects) {
-      _tapWav ??= _buildMultiToneWav([
-        const _ToneSegment(freq: 840, durationMs: 22, amplitude: 0.20),
-      ]);
-      _playWav(_tapWav!);
+      _playAsset('sounds/rec_end.wav', volume: 0.56);
     }
   }
 
+  /// 🎙️ Start recording cue: 🪵 轻脆木槌「嗒」
+  void recordStart() {
+    if (_enableHaptics) {
+      HapticFeedback.mediumImpact();
+    }
+    if (_enableSoundEffects) {
+      _playAsset('sounds/rec_wood.wav', volume: 0.90);
+    }
+  }
+
+  /// ⏹️ Stop recording cue: subtle wood drop
+  void recordStop() {
+    if (_enableHaptics) {
+      HapticFeedback.lightImpact();
+    }
+    if (_enableSoundEffects) {
+      _playAsset('sounds/rec_end.wav', volume: 0.72);
+    }
+  }
+
+  /// ✅ Single pass cue: alternates between 🎹 温暖拇指琴「叮咚」 and 🎶 流利说高分「竖琴上行琶音」!
   void correct({bool forceHaptic = false, bool forceSound = false}) {
     if (_enableHaptics || forceHaptic) {
       HapticFeedback.mediumImpact();
     }
     if (_enableSoundEffects || forceSound) {
-      _correctWav ??= _buildMultiToneWav([
-        const _ToneSegment(freq: 1046.5, durationMs: 85, amplitude: 0.26), // C6
-        const _ToneSegment(freq: 1318.5, durationMs: 150, amplitude: 0.28), // E6
-      ]);
-      _playWav(_correctWav!);
+      final asset =
+          _alternatingOkAssets[_okAltCounter % _alternatingOkAssets.length];
+      _okAltCounter++;
+      _playAsset(asset, volume: 0.95);
     }
   }
 
-  void wrong() {
+  /// ⚠️ Error / retry cue: 🪵 温和木琴双降「咚咚」
+  void wrong({bool forceSound = false}) {
     if (_enableHaptics) {
       HapticFeedback.heavyImpact();
     }
-    if (_enableSoundEffects) {
-      _wrongWav ??= _buildMultiToneWav([
-        const _ToneSegment(freq: 330, durationMs: 85, amplitude: 0.22),
-        const _ToneSegment(freq: 245, durationMs: 130, amplitude: 0.22),
-      ]);
-      _playWav(_wrongWav!);
+    if (_enableSoundEffects || forceSound) {
+      _playAsset('sounds/err_wood_drop.wav', volume: 0.92);
     }
   }
 
-  void complete() {
+  /// 🎉 Lesson complete cue: 🎉 欢快木琴四连跳
+  void complete({bool forceSound = false}) {
     if (_enableHaptics) {
       HapticFeedback.mediumImpact();
     }
-    if (_enableSoundEffects) {
-      _completeWav ??= _buildMultiToneWav([
-        const _ToneSegment(freq: 523.25, durationMs: 80, amplitude: 0.24), // C5
-        const _ToneSegment(freq: 659.25, durationMs: 80, amplitude: 0.26), // E5
-        const _ToneSegment(freq: 783.99, durationMs: 85, amplitude: 0.28), // G5
-        const _ToneSegment(freq: 1046.5, durationMs: 180, amplitude: 0.30), // C6
-      ]);
-      _playWav(_completeWav!);
+    if (_enableSoundEffects || forceSound) {
+      _playAsset('sounds/win_bouncy_fanfare.wav', volume: 1.0);
     }
   }
-
-  /// Synthesizes a clean 16-bit mono PCM WAV in memory with smooth attack/decay envelopes.
-  Uint8List _buildMultiToneWav(List<_ToneSegment> segments) {
-    const sampleRate = 22050;
-    final totalSamples = segments.fold<int>(
-      0,
-      (sum, s) => sum + ((sampleRate * s.durationMs) ~/ 1000),
-    );
-    final dataSize = totalSamples * 2;
-    final byteData = ByteData(44 + dataSize);
-
-    // RIFF header
-    void writeAscii(int offset, String s) {
-      for (int i = 0; i < s.length; i++) {
-        byteData.setUint8(offset + i, s.codeUnitAt(i));
-      }
-    }
-
-    writeAscii(0, 'RIFF');
-    byteData.setUint32(4, 36 + dataSize, Endian.little);
-    writeAscii(8, 'WAVE');
-    writeAscii(12, 'fmt ');
-    byteData.setUint32(16, 16, Endian.little); // PCM chunk size
-    byteData.setUint16(20, 1, Endian.little); // PCM format
-    byteData.setUint16(22, 1, Endian.little); // mono
-    byteData.setUint32(24, sampleRate, Endian.little);
-    byteData.setUint32(28, sampleRate * 2, Endian.little); // byte rate
-    byteData.setUint16(32, 2, Endian.little); // block align
-    byteData.setUint16(34, 16, Endian.little); // bits per sample
-    writeAscii(36, 'data');
-    byteData.setUint32(40, dataSize, Endian.little);
-
-    int cursor = 0;
-    for (final seg in segments) {
-      final count = (sampleRate * seg.durationMs) ~/ 1000;
-      for (int i = 0; i < count; i++) {
-        final t = i / sampleRate;
-        final norm = i / max(1, count - 1);
-        // Smooth attack (first 10%) and exponential decay envelope
-        final attack = norm < 0.1 ? (norm / 0.1) : 1.0;
-        final decay = pow(1.0 - norm, 1.35).toDouble();
-        final env = attack * decay;
-        final wave = sin(2 * pi * seg.freq * t) * 0.85 +
-            sin(2 * pi * seg.freq * 2 * t) * 0.15;
-        final sample = (wave * seg.amplitude * env * 32767)
-            .round()
-            .clamp(-32768, 32767);
-        byteData.setInt16(44 + cursor * 2, sample, Endian.little);
-        cursor++;
-      }
-    }
-
-    return byteData.buffer.asUint8List();
-  }
-}
-
-class _ToneSegment {
-  final double freq;
-  final int durationMs;
-  final double amplitude;
-
-  const _ToneSegment({
-    required this.freq,
-    required this.durationMs,
-    required this.amplitude,
-  });
 }

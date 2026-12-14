@@ -11,6 +11,7 @@ import '../services/dictionary_service.dart';
 import '../services/feedback_service.dart';
 import '../services/storage_service.dart';
 import '../services/voice_service.dart';
+import '../widgets/patterned_background.dart';
 import 'review_tab.dart';
 import 'stage_player_screen.dart';
 
@@ -374,10 +375,12 @@ class _ReinforceTabState extends State<ReinforceTab> {
     final allWords = _collectAllBookWords();
     final masteredFlash = widget.storage.getMasteredFlashcards().length;
 
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 880),
-        child: ListView(
+    return PatternedBackground(
+      patternId: widget.settings.backgroundPattern,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 880),
+          child: ListView(
           padding: const EdgeInsets.fromLTRB(18, 12, 18, 32),
           children: [
             const Text(
@@ -524,6 +527,7 @@ class _ReinforceTabState extends State<ReinforceTab> {
           ],
         ),
       ),
+    ),
     );
   }
 
@@ -1904,13 +1908,55 @@ class _ConsolidationArchiveScreenState
                             icon: const Icon(Icons.today_rounded, size: 17),
                             label: Text('只刷今日待巩固 (${todayItems.length} 条)'),
                           ),
-                        if (selectedItems.isNotEmpty)
+                        if (selectedItems.isNotEmpty) ...[
                           FilledButton.tonalIcon(
                             onPressed: () => _practiceItems(selectedItems),
                             icon: const Icon(Icons.checklist_rounded, size: 17),
                             label: Text(
                               '重刷已选 ${_selectedDays.length} 天 (${selectedItems.length} 条)',
                             ),
+                          ),
+                          OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: Colors.redAccent,
+                            ),
+                            onPressed: () async {
+                              final ok = await _confirmClear(
+                                '删除已选 ${_selectedDays.length} 天待巩固？',
+                                '将清除已勾选的 ${selectedItems.length} 条记录。',
+                              );
+                              if (!ok) return;
+                              final remain = all
+                                  .where((m) =>
+                                      !_selectedDays.contains(m.lessonDay))
+                                  .toList();
+                              await widget.storage.saveConsolidations(remain);
+                              _selectedDays.clear();
+                              widget.onDataChanged();
+                              if (mounted) setState(() {});
+                            },
+                            icon: const Icon(Icons.delete_sweep_rounded, size: 17),
+                            label: const Text('删除已选天数'),
+                          ),
+                        ],
+                        if (all.isNotEmpty)
+                          TextButton.icon(
+                            style: TextButton.styleFrom(
+                              foregroundColor: Colors.redAccent,
+                            ),
+                            onPressed: () async {
+                              final ok = await _confirmClear(
+                                '清空全部待巩固档案？',
+                                '确定要清空全部 ${all.length} 条待巩固记录吗？',
+                              );
+                              if (!ok) return;
+                              await widget.storage.saveConsolidations([]);
+                              _selectedDays.clear();
+                              widget.onDataChanged();
+                              if (mounted) setState(() {});
+                            },
+                            icon: const Icon(Icons.delete_forever_rounded, size: 17),
+                            label: const Text('一键清空全部'),
                           ),
                       ],
                     ),
@@ -1964,6 +2010,28 @@ class _ConsolidationArchiveScreenState
         ),
       ),
     );
+  }
+
+  Future<bool> _confirmClear(String title, String content) async {
+    final res = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: Text(content),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.redAccent),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('确定清除'),
+          ),
+        ],
+      ),
+    );
+    return res == true;
   }
 
   Widget _buildDayCard(ColorScheme cs, int day, List<MistakeItem> items) {
@@ -2043,7 +2111,29 @@ class _ConsolidationArchiveScreenState
                     onPressed: () => _practiceItems(items),
                     child: const Text('重刷本日'),
                   ),
-                  const SizedBox(width: 4),
+                  IconButton(
+                    tooltip: '删除本日全部待巩固',
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(
+                      Icons.delete_outline_rounded,
+                      size: 20,
+                      color: Colors.redAccent,
+                    ),
+                    onPressed: () async {
+                      final ok = await _confirmClear(
+                        '删除 Day $day 全部待巩固？',
+                        '将清除 Day $day 共 ${items.length} 条待巩固记录。',
+                      );
+                      if (!ok) return;
+                      final remain = _allItems
+                          .where((m) => m.lessonDay != day)
+                          .toList();
+                      await widget.storage.saveConsolidations(remain);
+                      _selectedDays.remove(day);
+                      widget.onDataChanged();
+                      if (mounted) setState(() {});
+                    },
+                  ),
                   Icon(
                     expanded
                         ? Icons.keyboard_arrow_up_rounded

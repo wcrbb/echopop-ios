@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import '../models/app_settings.dart';
@@ -9,6 +8,7 @@ import '../services/dictionary_service.dart';
 import '../services/feedback_service.dart';
 import '../services/storage_service.dart';
 import '../services/voice_service.dart';
+import '../widgets/patterned_background.dart';
 
 enum LiulishuoNodeKind { fullLesson, words, patterns, dialogue, quiz }
 
@@ -98,9 +98,6 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
   int _idx = 0;
   bool _retellMode = false;
   int _speakCount = 0;
-  bool _isReviewingBack = false;
-  Timer? _autoNextTimer;
-  int _autoCountdownSec = 0;
 
   // Per-card speaking & check state
   final Map<int, PronunciationResult> _results = {};
@@ -152,7 +149,6 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
 
   @override
   void dispose() {
-    _autoNextTimer?.cancel();
     _spellKeyCtrl.dispose();
     _weakTypeCtrl.dispose();
     widget.voice.stopSpeaking();
@@ -280,8 +276,6 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
   }
 
   void _prepareCardState(int index, {bool autoSpeak = false}) {
-    _autoNextTimer?.cancel();
-    _autoCountdownSec = 0;
     if (index < 0 || index >= _cards.length) return;
     final c = _cards[index];
     _errorMsg = null;
@@ -313,47 +307,18 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
     }
   }
 
-  void _scheduleAutoAdvance({int seconds = 30}) {
-    if (_isReviewingBack) return;
-    _autoNextTimer?.cancel();
-    setState(() => _autoCountdownSec = seconds);
-    _autoNextTimer = Timer.periodic(const Duration(seconds: 1), (t) {
-      if (!mounted) {
-        t.cancel();
-        return;
-      }
-      if (_autoCountdownSec > 1) {
-        setState(() => _autoCountdownSec--);
-      } else {
-        t.cancel();
-        _goNextCard();
-      }
-    });
-  }
-
-  void _pauseAutoAdvance() {
-    _autoNextTimer?.cancel();
-    if (_autoCountdownSec > 0 && mounted) {
-      setState(() => _autoCountdownSec = 0);
-    }
-  }
-
   void _goPrevCard() {
-    _autoNextTimer?.cancel();
     if (_idx <= 0) return;
     FeedbackService.instance.tap();
     setState(() {
-      _isReviewingBack = true;
       _idx--;
       _prepareCardState(_idx, autoSpeak: true);
     });
   }
 
   void _goNextCard() {
-    _autoNextTimer?.cancel();
     if (_idx + 1 < _cards.length) {
       setState(() {
-        _isReviewingBack = false;
         _idx++;
         _prepareCardState(_idx, autoSpeak: true);
       });
@@ -402,6 +367,7 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
     final card = _cards[_idx];
 
     if (_isRecording) {
+      FeedbackService.instance.recordStop();
       final path = await widget.voice.stopRecording();
       if (!mounted) return;
       setState(() => _isRecording = false);
@@ -464,9 +430,8 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
           }
           if (!mounted) return;
           setState(() => _isTranscribing = false);
-          _scheduleAutoAdvance(seconds: 30);
         } else if (used < _maxSpeakTries) {
-          FeedbackService.instance.tap();
+          FeedbackService.instance.wrong();
           if (!mounted) return;
           setState(() => _isTranscribing = false);
         } else {
@@ -492,7 +457,6 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
           }
           if (!mounted) return;
           setState(() => _isTranscribing = false);
-          _scheduleAutoAdvance(seconds: 30);
         }
       } catch (e) {
         if (!mounted) return;
@@ -504,12 +468,11 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
       return;
     }
 
-    _autoNextTimer?.cancel();
-    FeedbackService.instance.select();
     setState(() => _errorMsg = null);
     final ok = await widget.voice.startRecording(tag: 'bb_$_idx');
     if (!mounted) return;
     if (ok) {
+      FeedbackService.instance.recordStart();
       setState(() => _isRecording = true);
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -520,7 +483,6 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
 
   /// Instant word lookup + slow pronunciation bottom sheet (available EVEN BEFORE recording!)
   void _showSingleWordDrillSheet(String rawWord, AiTutorProfile tutor) {
-    _pauseAutoAdvance();
     FeedbackService.instance.select();
     final clean = rawWord.replaceAll(RegExp(r"[^a-zA-Z']"), '');
     if (clean.isEmpty) return;
@@ -625,7 +587,6 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
         widget.voice.speak(card.en, slow: false, tutor: card.tutor);
         _passedCards.add(_idx);
         setState(() => _spellOk = true);
-        _scheduleAutoAdvance(seconds: 30);
       } else {
         FeedbackService.instance.wrong();
         _addWeakPoint(card, '字母拼写曾误拼为 "$built"');
@@ -649,7 +610,6 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
       widget.voice.speak(card.en, slow: false, tutor: card.tutor);
       _passedCards.add(_idx);
       setState(() => _spellOk = true);
-      _scheduleAutoAdvance(seconds: 30);
     } else {
       FeedbackService.instance.wrong();
       _addWeakPoint(card, '键盘拼写曾误拼为 "${_spellKeyCtrl.text.trim()}"');
@@ -702,7 +662,6 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
           dialoguesInput: [gen.dialogue],
         );
         _idx = 0;
-        _isReviewingBack = false;
         _prepareCardState(0, autoSpeak: true);
       });
     } catch (e) {
@@ -796,8 +755,10 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
 
     return Scaffold(
       backgroundColor: cs.surface,
-      body: SafeArea(
-        child: Center(
+      body: PatternedBackground(
+        patternId: widget.settings.backgroundPattern,
+        child: SafeArea(
+          child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 740),
             child: Column(
@@ -972,6 +933,7 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
           ),
         ),
       ),
+      ),
     );
   }
 
@@ -1079,7 +1041,7 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    '由 ${alpha.length} 个字母组成 · 点卡片任意位置重听原声（长按慢读）',
+                    '长按慢读',
                     style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant),
                   ),
                 ],
@@ -1323,11 +1285,9 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
             ),
             onPressed: _goNextCard,
             icon: const Icon(Icons.arrow_forward_rounded, size: 18),
-            label: Text(
-              _autoCountdownSec > 0
-                  ? '下一题（${_autoCountdownSec}s 后自动翻页）'
-                  : '下一题 →',
-              style: const TextStyle(fontWeight: FontWeight.bold),
+            label: const Text(
+              '下一题 →',
+              style: TextStyle(fontWeight: FontWeight.bold),
             ),
           ),
         ]
@@ -1448,7 +1408,6 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
                           _listenPicked = opt;
                           _listenOk = true;
                         });
-                        _scheduleAutoAdvance(seconds: 30);
                       } else {
                         FeedbackService.instance.wrong();
                         _addWeakPoint(card, '听音辨义曾选错');
@@ -1503,11 +1462,9 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
             ),
             onPressed: _goNextCard,
             icon: const Icon(Icons.arrow_forward_rounded, size: 18),
-            label: Text(
-              _autoCountdownSec > 0
-                  ? '下一题（${_autoCountdownSec}s 后自动翻页）'
-                  : '下一题 →',
-              style: const TextStyle(fontWeight: FontWeight.bold),
+            label: const Text(
+              '下一题 →',
+              style: TextStyle(fontWeight: FontWeight.bold),
             ),
           ),
         ],
@@ -1718,7 +1675,6 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
             // Left: Play normal / long-press slow
             GestureDetector(
               onLongPress: () {
-                _pauseAutoAdvance();
                 widget.voice.speak(card.en, slow: true, tutor: card.tutor);
               },
               child: InkWell(
@@ -1726,7 +1682,6 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
                 onTap: _isRecording
                     ? null
                     : () {
-                        _pauseAutoAdvance();
                         FeedbackService.instance.tap();
                         widget.voice
                             .speak(card.en, slow: false, tutor: card.tutor);
@@ -1800,7 +1755,6 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
               onTap: recPath == null
                   ? null
                   : () {
-                      _pauseAutoAdvance();
                       FeedbackService.instance.tap();
                       widget.voice.playRecording(recPath);
                     },
@@ -1867,13 +1821,7 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
             onPressed: _goNextCard,
             icon: const Icon(Icons.arrow_forward_rounded, size: 18),
             label: Text(
-              _idx + 1 < _cards.length
-                  ? (_autoCountdownSec > 0
-                      ? '下一题（${_autoCountdownSec}s 后自动翻页）'
-                      : '下一题 →')
-                  : (_autoCountdownSec > 0
-                      ? '查看本课总报告（${_autoCountdownSec}s）'
-                      : '查看本课总报告 →'),
+              _idx + 1 < _cards.length ? '下一题 →' : '查看本课总报告 →',
               style: const TextStyle(fontWeight: FontWeight.bold),
             ),
           ),
