@@ -318,7 +318,15 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
     if (autoSpeak) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        widget.voice.speak(c.en, slow: false, tutor: c.tutor).then((_) {
+        final Future<void> speakFut = c.type == _CardType.wordLearn
+            ? widget.voice.speakBilingualWord(
+                c.en,
+                c.zh,
+                slow: false,
+                tutor: c.tutor,
+              )
+            : widget.voice.speak(c.en, slow: false, tutor: c.tutor);
+        speakFut.then((_) {
           if (!mounted) return;
           // 1) Prewarm THIS card's slow audio so tapping blank card plays in 0ms on the 1st tap!
           widget.voice.prewarm(c.en, slow: true, tutor: c.tutor);
@@ -2029,8 +2037,17 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
                     ? null
                     : () {
                         FeedbackService.instance.innerTap();
-                        widget.voice
-                            .speak(card.en, slow: false, tutor: card.tutor);
+                        if (card.type == _CardType.wordLearn) {
+                          widget.voice.speakBilingualWord(
+                            card.en,
+                            card.zh,
+                            slow: false,
+                            tutor: card.tutor,
+                          );
+                        } else {
+                          widget.voice
+                              .speak(card.en, slow: false, tutor: card.tutor);
+                        }
                       },
                 child: Container(
                   width: 54,

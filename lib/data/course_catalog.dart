@@ -184,16 +184,30 @@ class CourseCatalog {
     ]),
   ];
 
-  /// Dynamically builds genuine progressive snowball [学 -> 练 -> 用] steps
-  /// directly from ANY lesson's own vocabulary, sentence patterns, and dialogues!
+  /// V4.8: Builds rich, freshly-composed [学 -> 练(6步组句) -> 用(3~4轮多问法问答)] concepts
+  /// around today's learned words (4 words => 12~16 unique real-life Q&A turns!).
+  /// Never just repeats the main lesson's verbatim dialogue — actively expands each word into new sentences!
   static List<FreeTalkConcept> resolveFreeTalkConcepts(CourseLesson lesson) {
-    if (lesson.freeTalkConcepts.isNotEmpty) return lesson.freeTalkConcepts;
+    if (lesson.freeTalkConcepts.isNotEmpty &&
+        lesson.freeTalkConcepts.first.patternDisplay.isNotEmpty) {
+      return lesson.freeTalkConcepts;
+    }
+
     final concepts = <FreeTalkConcept>[];
-    final words = lesson.words.take(3).toList();
-    const fallbackWrongs = ['yesterday', 'umbrella', 'hospital', 'library'];
+    final words = lesson.words.take(4).toList();
+    const fallbackWrongs = ['I am from ...', 'See you later', 'Excuse me', 'Thank you'];
 
     for (int i = 0; i < words.length; i++) {
       final w = words[i];
+      final key = w.word.trim().toLowerCase().replaceAll(RegExp(r"[^a-z']"), '');
+      final curated = _curatedWordExpansionBank[key];
+      if (curated != null) {
+        concepts.add(curated);
+        continue;
+      }
+
+      // Smart expansion for any other word from any textbook or AI-generated unit
+      final cleanWord = w.word.trim();
       final pat = i < lesson.patterns.length
           ? lesson.patterns[i]
           : (lesson.patterns.isNotEmpty ? lesson.patterns.first : null);
@@ -201,90 +215,615 @@ class CourseCatalog {
           ? lesson.dialogues.first.lines
           : const <DialogueLine>[];
 
-      // Snowball: find the real sentence in this lesson that uses `w.word`
-      String fullSent = '';
-      String fullZh = '';
+      String baseSent = '';
+      String baseZh = '';
       for (final line in dlgLines) {
-        if (line.en.toLowerCase().contains(w.word.toLowerCase())) {
-          fullSent = line.en;
-          fullZh = line.zh;
+        if (line.en.toLowerCase().contains(cleanWord.toLowerCase())) {
+          baseSent = line.en;
+          baseZh = line.zh;
           break;
         }
       }
-      if (fullSent.isEmpty && pat != null) {
-        fullSent = pat.exampleEn;
-        fullZh = pat.exampleZh;
+      if (baseSent.isEmpty && pat != null) {
+        baseSent = pat.exampleEn;
+        baseZh = pat.exampleZh;
       }
-      if (fullSent.isEmpty) {
-        fullSent = w.word;
-        fullZh = w.zh;
+      if (baseSent.isEmpty) {
+        baseSent = 'I like $cleanWord very much.';
+        baseZh = '我非常喜欢${w.zh}。';
       }
 
-      final reg = RegExp(RegExp.escape(w.word), caseSensitive: false);
-      final blanked = reg.hasMatch(fullSent)
-          ? fullSent.replaceFirst(reg, '_____')
-          : '_____ (${w.zh})';
-
-      // Extract a 2-3 word snowball phrase chunk around the target word!
-      final cleanTokens = fullSent
+      final tokens = baseSent
           .replaceAll(RegExp(r'[.?!,"]'), '')
           .split(RegExp(r'\s+'))
           .where((t) => t.isNotEmpty)
           .toList();
-      final hitIdx = cleanTokens
-          .indexWhere((t) => t.toLowerCase() == w.word.toLowerCase());
-      String phraseChunk = fullSent;
-      if (hitIdx != -1 && cleanTokens.length >= 2) {
-        final start = hitIdx > 0 ? hitIdx - 1 : 0;
-        final end = (start + 3).clamp(1, cleanTokens.length);
-        phraseChunk = cleanTokens.sublist(start, end).join(' ');
-      }
+      final missing = tokens.length >= 3
+          ? tokens.take(2).toList()
+          : [cleanWord];
+      final suffix = tokens.length >= 3
+          ? '${tokens.sublist(2).join(' ')}.'
+          : '';
 
-      final wrongWord = w.distractors.isNotEmpty
+      final altSent = 'Could we talk about $cleanWord?';
+      final altZh = '我们可以聊聊关于「${w.zh}」吗？';
+      final thirdSent = 'I really need $cleanWord today.';
+      final thirdZh = '我今天真的很需要「${w.zh}」。';
+
+      final wrongExpr = w.distractors.isNotEmpty
           ? w.distractors.first
           : fallbackWrongs[i % fallbackWrongs.length];
 
-      final turns = <FreeTalkUseTurn>[];
-      for (int li = 0; li + 1 < dlgLines.length && turns.length < 3; li += 2) {
-        turns.add(FreeTalkUseTurn(
-          tutorEn: dlgLines[li].en,
-          tutorZh: dlgLines[li].zh,
-          replyEn: dlgLines[li + 1].en,
-          replyZh: dlgLines[li + 1].zh,
-        ));
-      }
-      if (turns.isEmpty) {
-        turns.add(FreeTalkUseTurn(
-          tutorEn: "Let's practice this expression in our scenario!",
-          tutorZh: '咱们在当前情境里把这句说出口吧！',
-          replyEn: fullSent,
-          replyZh: fullZh,
-        ));
-      }
-
       concepts.add(FreeTalkConcept(
-        situationPromptZh: '在「${lesson.title}」场景中，想表达“${w.zh}”的核心词是...',
-        targetWord: w.word,
+        situationPromptZh: '在「${lesson.title}」场景中，想表达“${w.zh}”可以用...',
+        targetWord: cleanWord,
         targetPosZh: w.zh,
-        wrongWord: wrongWord,
+        wrongWord: wrongExpr,
         wrongPosZh: '非本意干扰项',
-        fillBlankTemplate: blanked,
-        fillBlankAnswer: w.word,
-        fillBlankFullEn: fullSent,
-        fillBlankZh: fullZh,
-        phraseEn: phraseChunk,
-        phraseZh: '含「${w.word}」的核心词块（句意：$fullZh）',
-        wrongPhrases: const ['wrong place yesterday', 'closed last winter'],
-        listenAudioEn: fullSent,
-        listenMeaningCorrectZh: fullZh,
-        listenMeaningWrongsZh: const ['抱歉，航班已经取消了', '这件外套没有大号了'],
-        useContextZh: lesson.goalZh,
-        useContextEn: lesson.subtitleEn,
-        useTurns: turns,
+        patternDisplay: cleanWord,
+        patternZh: w.zh,
+        fillBlankTemplate: baseSent.replaceFirst(
+          RegExp(RegExp.escape(cleanWord), caseSensitive: false),
+          '_____',
+        ),
+        fillBlankAnswer: cleanWord,
+        fillBlankFullEn: baseSent,
+        fillBlankZh: baseZh,
+        altSentenceEn: altSent,
+        altSentenceZh: altZh,
+        phraseEn: baseSent,
+        phraseZh: baseZh,
+        wrongPhrases: const [
+          'The train leaves at nine.',
+          'She bought a blue umbrella.',
+        ],
+        listenAudioEn: baseSent,
+        listenMeaningCorrectZh: baseZh,
+        listenMeaningWrongsZh: const [
+          '今天下午可能会下大雨。',
+          '我把钥匙落在桌子上了。',
+        ],
+        dialogPromptEn: 'Hi! Do you remember how to use "$cleanWord" in a sentence?',
+        dialogReplyEn: baseSent,
+        dialogWrongsEn: const [
+          'I like red apples.',
+          'The book is on the table.',
+        ],
+        chunkMissingWords: missing,
+        chunkSuffix: suffix,
+        chunkTargetZh: baseZh,
+        useContextZh: '在「${lesson.title}」真实交流中，灵活运用“$cleanWord（${w.zh}）”完成多轮问答...',
+        useContextEn: 'Use "$cleanWord" naturally across multiple real-life questions...',
+        completionPraiseZh: '非常棒！你已经能灵活运用“$cleanWord（${w.zh}）”进行多轮问答了，趁热打铁继续下一个！',
+        useTurns: [
+          FreeTalkUseTurn(
+            tutorEn: 'Hey! In this situation, what would you say first?',
+            tutorZh: '嗨！在这种场景下，你第一句会怎么说？',
+            replyEn: baseSent,
+            replyZh: baseZh,
+          ),
+          FreeTalkUseTurn(
+            tutorEn: 'Nice! What if you want to bring up "$cleanWord" politely?',
+            tutorZh: '不错！如果你想礼貌地提起“${w.zh}”呢？',
+            replyEn: altSent,
+            replyZh: altZh,
+          ),
+          FreeTalkUseTurn(
+            tutorEn: 'Got it! And what do you need right now?',
+            tutorZh: '明白！那你现在最需要什么？',
+            replyEn: thirdSent,
+            replyZh: thirdZh,
+          ),
+        ],
       ));
     }
     return concepts;
   }
+
+  /// High-frequency core word expansion bank: turns single learned words into
+  /// genuine multi-sentence patterns + 6-step drills + 3~4 varied real-life Q&A turns!
+  static const Map<String, FreeTalkConcept> _curatedWordExpansionBank = {
+    'hello': FreeTalkConcept(
+      situationPromptZh: '当聊到简单问好、见到新朋友或熟人想打招呼时，可以用...',
+      targetWord: 'Hello',
+      targetPosZh: '你好',
+      wrongWord: 'Goodbye',
+      wrongPosZh: '再见',
+      patternDisplay: 'Hello, ...',
+      patternZh: '你好，……',
+      fillBlankTemplate: '_____, nice to meet you.',
+      fillBlankAnswer: 'Hello',
+      fillBlankFullEn: 'Hello, good morning.',
+      fillBlankZh: '你好，早上好。',
+      altSentenceEn: 'Hello, nice to meet you.',
+      altSentenceZh: '你好，很高兴认识你。',
+      phraseEn: 'Hello, good morning.',
+      phraseZh: '你好，早上好。',
+      wrongPhrases: ['See you tomorrow morning.', 'Good night, sleep well.'],
+      listenAudioEn: 'Hello, good morning.',
+      listenMeaningCorrectZh: '你好，早上好。',
+      listenMeaningWrongsZh: ['晚安，祝你好梦。', '不好意思，请让一下。'],
+      dialogPromptEn: 'Hi there! Good morning!',
+      dialogReplyEn: 'Hello, good morning.',
+      dialogWrongsEn: ['I like red apples.', 'The book is on the table.'],
+      chunkMissingWords: ['Hello,', 'nice'],
+      chunkSuffix: 'to meet you.',
+      chunkTargetZh: '你好，很高兴认识你。',
+      useContextZh: '当你遇到朋友或新同事，想要热情自然地打招呼时...',
+      useContextEn: 'When you meet a friend or colleague and want to say a warm hello...',
+      completionPraiseZh: '非常棒！你已经熟练掌握了“打招呼问好”，趁热打铁，练下一个核心词！',
+      useTurns: [
+        FreeTalkUseTurn(
+          tutorEn: 'Hi there!',
+          tutorZh: '嗨，你好呀！',
+          replyEn: 'Hello!',
+          replyZh: '你好！',
+        ),
+        FreeTalkUseTurn(
+          tutorEn: 'Good morning! How are you today?',
+          tutorZh: '早上好！你今天怎么样？',
+          replyEn: 'Hello, good morning. I am fine.',
+          replyZh: '你好，早上好。我很好。',
+        ),
+        FreeTalkUseTurn(
+          tutorEn: 'Hey, nice to see you again!',
+          tutorZh: '嘿，很高兴再次见到你！',
+          replyEn: 'Hello, nice to see you too.',
+          replyZh: '你好，我也很高兴见到你。',
+        ),
+      ],
+    ),
+    'hi': FreeTalkConcept(
+      situationPromptZh: '和同龄人或朋友轻松打招呼时，最自然的开场词是...',
+      targetWord: 'Hi',
+      targetPosZh: '嗨 / 你好',
+      wrongWord: 'Bye',
+      wrongPosZh: '拜拜',
+      patternDisplay: 'Hi, I am ...',
+      patternZh: '嗨，我是……',
+      fillBlankTemplate: '_____, I am new here.',
+      fillBlankAnswer: 'Hi',
+      fillBlankFullEn: 'Hi, I am new here.',
+      fillBlankZh: '嗨，我是新来的。',
+      altSentenceEn: 'Hi there, how is it going?',
+      altSentenceZh: '嗨，最近怎么样？',
+      phraseEn: 'Hi, I am new here.',
+      phraseZh: '嗨，我是新来的。',
+      wrongPhrases: ['Bye, see you next week.', 'Wait here for a minute.'],
+      listenAudioEn: 'Hi, I am new here.',
+      listenMeaningCorrectZh: '嗨，我是新来的。',
+      listenMeaningWrongsZh: ['我在这里住了五年。', '再见，下周见。'],
+      dialogPromptEn: 'Hey! Welcome to the team!',
+      dialogReplyEn: 'Hi, I am new here.',
+      dialogWrongsEn: ['It is raining outside.', 'My phone is on the desk.'],
+      chunkMissingWords: ['Hi,', 'I', 'am'],
+      chunkSuffix: 'new here.',
+      chunkTargetZh: '嗨，我是新来的。',
+      useContextZh: '当你刚到一个新环境，轻松自然地和身边人打招呼时...',
+      useContextEn: 'When you arrive somewhere new and greet people casually...',
+      completionPraiseZh: '太赞了！你已经能用 Hi 轻松破冰，马上进入下一个词！',
+      useTurns: [
+        FreeTalkUseTurn(
+          tutorEn: 'Hey! Are you new in this neighborhood?',
+          tutorZh: '嘿！你是刚搬来这个社区的吗？',
+          replyEn: 'Hi, I am new here.',
+          replyZh: '嗨，我是新来的。',
+        ),
+        FreeTalkUseTurn(
+          tutorEn: 'Welcome! I am your neighbor.',
+          tutorZh: '欢迎！我是你的邻居。',
+          replyEn: 'Hi, nice to meet you.',
+          replyZh: '嗨，很高兴认识你。',
+        ),
+        FreeTalkUseTurn(
+          tutorEn: 'Hey, are you free for coffee later?',
+          tutorZh: '嘿，待会儿有空喝杯咖啡吗？',
+          replyEn: 'Hi! Yes, sounds great.',
+          replyZh: '嗨！好的，听起来很棒。',
+        ),
+      ],
+    ),
+    'i': FreeTalkConcept(
+      situationPromptZh: '向别人介绍“我是……”或表达自己的状态时，主语要说...',
+      targetWord: 'I am',
+      targetPosZh: '我是……',
+      wrongWord: 'You are',
+      wrongPosZh: '你是……',
+      patternDisplay: 'I am ...',
+      patternZh: '我是……',
+      fillBlankTemplate: '_____ happy to be here.',
+      fillBlankAnswer: 'I am',
+      fillBlankFullEn: 'I am happy to meet you.',
+      fillBlankZh: '我很高兴见到你。',
+      altSentenceEn: 'I am from China.',
+      altSentenceZh: '我来自中国。',
+      phraseEn: 'I am happy to meet you.',
+      phraseZh: '我很高兴见到你。',
+      wrongPhrases: ['They are late for class.', 'She is at the station.'],
+      listenAudioEn: 'I am happy to meet you.',
+      listenMeaningCorrectZh: '我很高兴见到你。',
+      listenMeaningWrongsZh: ['他们上课迟到了。', '现在是下午三点。'],
+      dialogPromptEn: 'Welcome! How do you feel today?',
+      dialogReplyEn: 'I am happy to be here.',
+      dialogWrongsEn: ['The coffee is too hot.', 'Close the door please.'],
+      chunkMissingWords: ['I', 'am'],
+      chunkSuffix: 'from China.',
+      chunkTargetZh: '我来自中国。',
+      useContextZh: '初次见面时，用 I am 自然介绍自己的名字、状态和身份...',
+      useContextEn: 'Introduce yourself naturally using "I am"...',
+      completionPraiseZh: '干得漂亮！“I am …”句型已经完全拿捏，继续下一关！',
+      useTurns: [
+        FreeTalkUseTurn(
+          tutorEn: 'Hi! Are you ready to start today?',
+          tutorZh: '嗨！今天准备好开始了吗？',
+          replyEn: 'Yes, I am ready.',
+          replyZh: '是的，我准备好了。',
+        ),
+        FreeTalkUseTurn(
+          tutorEn: 'Awesome! How are you feeling right now?',
+          tutorZh: '太棒了！你现在感觉怎么样？',
+          replyEn: 'I am happy to be here.',
+          replyZh: '我很高兴来到这里。',
+        ),
+        FreeTalkUseTurn(
+          tutorEn: 'By the way, where are you from?',
+          tutorZh: '顺便问一下，你来自哪里？',
+          replyEn: 'I am from China.',
+          replyZh: '我来自中国。',
+        ),
+      ],
+    ),
+    'am': FreeTalkConcept(
+      situationPromptZh: '紧跟在 I 后面表示“我是……”时，be 动词要用...',
+      targetWord: 'I am',
+      targetPosZh: '我是……',
+      wrongWord: 'I is',
+      wrongPosZh: '错误搭配',
+      patternDisplay: 'I am ...',
+      patternZh: '我是……',
+      fillBlankTemplate: 'I _____ fine, thank you.',
+      fillBlankAnswer: 'am',
+      fillBlankFullEn: 'I am fine, thank you.',
+      fillBlankZh: '我很好，谢谢你。',
+      altSentenceEn: 'I am a student.',
+      altSentenceZh: '我是一名学生。',
+      phraseEn: 'I am fine, thank you.',
+      phraseZh: '我很好，谢谢你。',
+      wrongPhrases: ['He is busy tonight.', 'We are going home.'],
+      listenAudioEn: 'I am fine, thank you.',
+      listenMeaningCorrectZh: '我很好，谢谢你。',
+      listenMeaningWrongsZh: ['他今晚很忙。', '我们要回家了。'],
+      dialogPromptEn: 'How are you doing today?',
+      dialogReplyEn: 'I am fine, thank you.',
+      dialogWrongsEn: ['My bag is blue.', 'It is Monday today.'],
+      chunkMissingWords: ['I', 'am'],
+      chunkSuffix: 'fine, thank you.',
+      chunkTargetZh: '我很好，谢谢你。',
+      useContextZh: '在日常寒暄中，用 I am 回应对方的关心和提问...',
+      useContextEn: 'Respond warmly to everyday greetings with "I am"...',
+      completionPraiseZh: '非常棒！I am 的日常问答已经脱口而出了，继续下一个！',
+      useTurns: [
+        FreeTalkUseTurn(
+          tutorEn: 'Hey! How are you today?',
+          tutorZh: '嘿！你今天好吗？',
+          replyEn: 'I am fine, thank you.',
+          replyZh: '我很好，谢谢你。',
+        ),
+        FreeTalkUseTurn(
+          tutorEn: 'Are you tired after work?',
+          tutorZh: '下班后累不累？',
+          replyEn: 'No, I am good.',
+          replyZh: '不累，我还好。',
+        ),
+        FreeTalkUseTurn(
+          tutorEn: 'Are you hungry right now?',
+          tutorZh: '你现在饿了吗？',
+          replyEn: 'Yes, I am a little hungry.',
+          replyZh: '是的，我有点饿了。',
+        ),
+      ],
+    ),
+    'name': FreeTalkConcept(
+      situationPromptZh: '当聊到简单问好时，如果想表达“我的名字叫...”可以用...',
+      targetWord: 'My name is ...',
+      targetPosZh: '我的名字叫...',
+      wrongWord: 'I am from ...',
+      wrongPosZh: '我来自...',
+      patternDisplay: 'My name is ...',
+      patternZh: '我的名字叫...',
+      fillBlankTemplate: 'My _____ is Tom.',
+      fillBlankAnswer: 'name',
+      fillBlankFullEn: 'My name is Tom.',
+      fillBlankZh: '我的名字叫汤姆。',
+      altSentenceEn: 'My name is Anna.',
+      altSentenceZh: '我的名字叫安娜。',
+      phraseEn: 'My name is Tom.',
+      phraseZh: '我的名字叫汤姆。',
+      wrongPhrases: ['I know Tom very well.', 'Tom is my brother.'],
+      listenAudioEn: 'My name is Tom.',
+      listenMeaningCorrectZh: '我的名字叫汤姆。',
+      listenMeaningWrongsZh: ['他的名字叫汤姆。', '我认识一个叫汤姆的人。'],
+      dialogPromptEn: 'What is your name?',
+      dialogReplyEn: 'My name is Anna.',
+      dialogWrongsEn: ['I like red apples.', 'The book is on the table.'],
+      chunkMissingWords: ['My', 'name'],
+      chunkSuffix: 'is David.',
+      chunkTargetZh: '我的名字叫大卫。',
+      useContextZh: '当你第一次见到新朋友，需要大方地自我介绍名字时...',
+      useContextEn: 'When you meet new friends for the first time and need to introduce yourself...',
+      completionPraiseZh: '非常棒！你已经学会了“介绍自己的名字”，趁热打铁，再练下一个！',
+      useTurns: [
+        FreeTalkUseTurn(
+          tutorEn: 'Hello! What is your name?',
+          tutorZh: '你好！你叫什么名字？',
+          replyEn: 'My name is Tom.',
+          replyZh: '我的名字叫汤姆。',
+        ),
+        FreeTalkUseTurn(
+          tutorEn: 'Hi there! May I know your name?',
+          tutorZh: '嗨！我可以知道你的名字吗？',
+          replyEn: 'My name is Anna.',
+          replyZh: '我的名字叫安娜。',
+        ),
+        FreeTalkUseTurn(
+          tutorEn: 'Good morning. Who are you?',
+          tutorZh: '早上好，请问你是哪位？',
+          replyEn: 'My name is David.',
+          replyZh: '我的名字叫大卫。',
+        ),
+      ],
+    ),
+    'from': FreeTalkConcept(
+      situationPromptZh: '当你想告诉别人自己来自哪个国家或城市时，可以用...',
+      targetWord: 'I am from ...',
+      targetPosZh: '我来自...',
+      wrongWord: 'My name is ...',
+      wrongPosZh: '我的名字叫...',
+      patternDisplay: 'I am from ...',
+      patternZh: '我来自...',
+      fillBlankTemplate: 'I am _____ China.',
+      fillBlankAnswer: 'from',
+      fillBlankFullEn: 'I am from China.',
+      fillBlankZh: '我来自中国。',
+      altSentenceEn: 'I come from Beijing.',
+      altSentenceZh: '我来自北京。',
+      phraseEn: 'I am from China.',
+      phraseZh: '我来自中国。',
+      wrongPhrases: ['I live near the park.', 'He works in a bank.'],
+      listenAudioEn: 'I am from China.',
+      listenMeaningCorrectZh: '我来自中国。',
+      listenMeaningWrongsZh: ['我想去中国旅游。', '她住在公园旁边。'],
+      dialogPromptEn: 'Where are you from?',
+      dialogReplyEn: 'I am from China.',
+      dialogWrongsEn: ['I like green tea.', 'It is seven o clock.'],
+      chunkMissingWords: ['I', 'am', 'from'],
+      chunkSuffix: 'China.',
+      chunkTargetZh: '我来自中国。',
+      useContextZh: '当你在新环境中与人初次见面，进行简单问候并介绍自己的家乡时...',
+      useContextEn: 'When you meet someone new and exchange simple greetings while introducing your hometown...',
+      completionPraiseZh: '非常棒！你已经学会了“介绍家乡和初次问候”，趁热打铁，再练下一个！',
+      useTurns: [
+        FreeTalkUseTurn(
+          tutorEn: 'Hi! I am new here. Where are you from?',
+          tutorZh: '嗨！我是新来的，你来自哪里？',
+          replyEn: 'I am from China.',
+          replyZh: '我来自中国。',
+        ),
+        FreeTalkUseTurn(
+          tutorEn: 'Hello! Nice to meet you. Which city do you come from?',
+          tutorZh: '你好！很高兴认识你。你来自哪个城市？',
+          replyEn: 'I come from Beijing.',
+          replyZh: '我来自北京。',
+        ),
+        FreeTalkUseTurn(
+          tutorEn: 'Hey there! Your accent is interesting. Are you from the US?',
+          tutorZh: '嘿！你的口音挺有意思的，你是美国人吗？',
+          replyEn: 'No, I am from China.',
+          replyZh: '不，我来自中国。',
+        ),
+      ],
+    ),
+    'nice': FreeTalkConcept(
+      situationPromptZh: '初次认识新朋友想表达“很高兴认识你”，最常用的开头是...',
+      targetWord: 'Nice to meet you',
+      targetPosZh: '很高兴认识你',
+      wrongWord: 'See you tomorrow',
+      wrongPosZh: '明天见',
+      patternDisplay: 'Nice to meet you',
+      patternZh: '很高兴认识你',
+      fillBlankTemplate: '_____ to meet you.',
+      fillBlankAnswer: 'Nice',
+      fillBlankFullEn: 'Nice to meet you.',
+      fillBlankZh: '很高兴认识你。',
+      altSentenceEn: 'Nice to see you again.',
+      altSentenceZh: '很高兴再次见到你。',
+      phraseEn: 'Nice to meet you.',
+      phraseZh: '很高兴认识你。',
+      wrongPhrases: ['Time to go home.', 'Ready to order now.'],
+      listenAudioEn: 'Nice to meet you.',
+      listenMeaningCorrectZh: '很高兴认识你。',
+      listenMeaningWrongsZh: ['该回家吃饭了。', '请问现在几点了？'],
+      dialogPromptEn: 'Hi, I am Alex. Nice to meet you!',
+      dialogReplyEn: 'Nice to meet you too.',
+      dialogWrongsEn: ['I have two cats.', 'The weather is cold.'],
+      chunkMissingWords: ['Nice', 'to', 'meet'],
+      chunkSuffix: 'you too.',
+      chunkTargetZh: '我也很高兴认识你。',
+      useContextZh: '当朋友或同事互相介绍认识，你要礼貌热情地回应时...',
+      useContextEn: 'When someone introduces themselves and you respond warmly...',
+      completionPraiseZh: '太棒了！“Nice to meet you”已经非常自然了，继续下一关！',
+      useTurns: [
+        FreeTalkUseTurn(
+          tutorEn: 'Hi! My name is Emma. Nice to meet you!',
+          tutorZh: '嗨！我叫艾玛，很高兴认识你！',
+          replyEn: 'Nice to meet you too.',
+          replyZh: '我也很高兴认识你。',
+        ),
+        FreeTalkUseTurn(
+          tutorEn: 'Hey, long time no see! How have you been?',
+          tutorZh: '嘿，好久不见！你最近怎么样？',
+          replyEn: 'Nice to see you again.',
+          replyZh: '很高兴再次见到你。',
+        ),
+        FreeTalkUseTurn(
+          tutorEn: 'It was really fun talking with you today!',
+          tutorZh: '今天和你聊天真开心！',
+          replyEn: 'Yes, nice talking to you.',
+          replyZh: '是的，和你聊天很愉快。',
+        ),
+      ],
+    ),
+    'thank': FreeTalkConcept(
+      situationPromptZh: '别人帮了你的忙或夸奖你时，表达感谢最常用...',
+      targetWord: 'Thank you',
+      targetPosZh: '谢谢你',
+      wrongWord: 'Excuse me',
+      wrongPosZh: '打扰一下',
+      patternDisplay: 'Thank you ...',
+      patternZh: '谢谢你……',
+      fillBlankTemplate: '_____ you very much.',
+      fillBlankAnswer: 'Thank',
+      fillBlankFullEn: 'Thank you very much.',
+      fillBlankZh: '非常感谢你。',
+      altSentenceEn: 'Thank you for your help.',
+      altSentenceZh: '谢谢你的帮忙。',
+      phraseEn: 'Thank you very much.',
+      phraseZh: '非常感谢你。',
+      wrongPhrases: ['Sorry for being late.', 'Please open the window.'],
+      listenAudioEn: 'Thank you for your help.',
+      listenMeaningCorrectZh: '谢谢你的帮忙。',
+      listenMeaningWrongsZh: ['抱歉我来晚了。', '请把窗户打开。'],
+      dialogPromptEn: 'Here is your coffee. Enjoy!',
+      dialogReplyEn: 'Thank you very much.',
+      dialogWrongsEn: ['I am from Shanghai.', 'My phone is dead.'],
+      chunkMissingWords: ['Thank', 'you'],
+      chunkSuffix: 'for your help.',
+      chunkTargetZh: '谢谢你的帮忙。',
+      useContextZh: '在咖啡馆、问路或朋友帮忙后，大方地道地表达感谢...',
+      useContextEn: 'Express sincere thanks in everyday moments...',
+      completionPraiseZh: '非常棒！各种场景的致谢表达你已经掌握了，继续下一个！',
+      useTurns: [
+        FreeTalkUseTurn(
+          tutorEn: 'Here is your menu. Let me know when you are ready.',
+          tutorZh: '这是您的菜单，点好了叫我。',
+          replyEn: 'Thank you very much.',
+          replyZh: '非常感谢你。',
+        ),
+        FreeTalkUseTurn(
+          tutorEn: 'I carried your bag upstairs for you.',
+          tutorZh: '我帮你把包拎上楼了。',
+          replyEn: 'Thank you for your help.',
+          replyZh: '谢谢你的帮忙。',
+        ),
+        FreeTalkUseTurn(
+          tutorEn: 'Your English sounds really good today!',
+          tutorZh: '你今天的英语听起来真不错！',
+          replyEn: 'Thank you, that is very kind.',
+          replyZh: '谢谢，你真友善。',
+        ),
+      ],
+    ),
+    'sorry': FreeTalkConcept(
+      situationPromptZh: '没听清对方说话或不小心碰到别人时，礼貌致歉要说...',
+      targetWord: 'Sorry',
+      targetPosZh: '对不起 / 不好意思',
+      wrongWord: 'Welcome',
+      wrongPosZh: '欢迎',
+      patternDisplay: 'I am sorry ...',
+      patternZh: '不好意思……',
+      fillBlankTemplate: 'I am _____, I am late.',
+      fillBlankAnswer: 'sorry',
+      fillBlankFullEn: 'I am sorry, I am late.',
+      fillBlankZh: '对不起，我迟到了。',
+      altSentenceEn: 'Sorry, could you say that again?',
+      altSentenceZh: '不好意思，能再说一遍吗？',
+      phraseEn: 'I am sorry, I am late.',
+      phraseZh: '对不起，我迟到了。',
+      wrongPhrases: ['I am ready to go.', 'You are very welcome.'],
+      listenAudioEn: 'Sorry, could you say that again?',
+      listenMeaningCorrectZh: '不好意思，能再说一遍吗？',
+      listenMeaningWrongsZh: ['没关系，不客气。', '我明天要去机场。'],
+      dialogPromptEn: 'Wait, you missed the first part!',
+      dialogReplyEn: 'Sorry, could you say that again?',
+      dialogWrongsEn: ['I love chocolate cake.', 'The bus is coming now.'],
+      chunkMissingWords: ['I', 'am', 'sorry,'],
+      chunkSuffix: 'I am late.',
+      chunkTargetZh: '对不起，我迟到了。',
+      useContextZh: '在迟到、没听清或需要礼貌致歉的生活场景中...',
+      useContextEn: 'Apologize politely when you are late or missed what someone said...',
+      completionPraiseZh: '非常棒！礼貌致歉和请人重复已经稳稳掌握，继续下一关！',
+      useTurns: [
+        FreeTalkUseTurn(
+          tutorEn: 'Oh, we started five minutes ago.',
+          tutorZh: '哦，我们五分钟前已经开始了。',
+          replyEn: 'I am sorry, I am late.',
+          replyZh: '对不起，我迟到了。',
+        ),
+        FreeTalkUseTurn(
+          tutorEn: 'The meeting room is on the third floor near the stairs.',
+          tutorZh: '会议室在三楼楼梯旁边。',
+          replyEn: 'Sorry, could you say that again?',
+          replyZh: '不好意思，能再说一遍吗？',
+        ),
+        FreeTalkUseTurn(
+          tutorEn: 'Oops, I think you took my cup by mistake.',
+          tutorZh: '哎呀，你好像拿错我的杯子了。',
+          replyEn: 'Oh, I am so sorry!',
+          replyZh: '哦，实在不好意思！',
+        ),
+      ],
+    ),
+    'please': FreeTalkConcept(
+      situationPromptZh: '点餐、求助或请别人帮忙时，加上哪个词最礼貌地道？',
+      targetWord: 'Please',
+      targetPosZh: '请',
+      wrongWord: 'Never',
+      wrongPosZh: '从不',
+      patternDisplay: '..., please.',
+      patternZh: '请给我……',
+      fillBlankTemplate: 'Water, _____.',
+      fillBlankAnswer: 'please',
+      fillBlankFullEn: 'Water, please.',
+      fillBlankZh: '请给我一杯水。',
+      altSentenceEn: 'Please speak slowly.',
+      altSentenceZh: '请说慢一点。',
+      phraseEn: 'Water, please.',
+      phraseZh: '请给我一杯水。',
+      wrongPhrases: ['Open the book now.', 'Wait outside the door.'],
+      listenAudioEn: 'Please speak slowly.',
+      listenMeaningCorrectZh: '请说慢一点。',
+      listenMeaningWrongsZh: ['请把灯关掉。', '我现在很忙。'],
+      dialogPromptEn: 'What would you like to drink?',
+      dialogReplyEn: 'Water, please.',
+      dialogWrongsEn: ['My name is David.', 'It is sunny today.'],
+      chunkMissingWords: ['Please', 'speak'],
+      chunkSuffix: 'slowly.',
+      chunkTargetZh: '请说慢一点。',
+      useContextZh: '在餐厅点单或请对方放慢语速时，自然使用 please...',
+      useContextEn: 'Use "please" politely when ordering or asking for help...',
+      completionPraiseZh: '太棒了！用 please 礼貌点单和求助已经很顺口啦！',
+      useTurns: [
+        FreeTalkUseTurn(
+          tutorEn: 'Welcome! What would you like to drink?',
+          tutorZh: '欢迎！请问您想喝点什么？',
+          replyEn: 'Water, please.',
+          replyZh: '请给我水。',
+        ),
+        FreeTalkUseTurn(
+          tutorEn: 'Would you like a hot coffee or iced coffee?',
+          tutorZh: '您想要热咖啡还是冰咖啡？',
+          replyEn: 'Iced coffee, please.',
+          replyZh: '请给我冰咖啡。',
+        ),
+        FreeTalkUseTurn(
+          tutorEn: 'Do you want me to explain the rules quickly?',
+          tutorZh: '需要我快速给你讲一下规则吗？',
+          replyEn: 'Please speak slowly.',
+          replyZh: '请说慢一点。',
+        ),
+      ],
+    ),
+  };
 
   static List<CourseBook> buildSystemBooks({
     required List<Lesson> legacyLessons,

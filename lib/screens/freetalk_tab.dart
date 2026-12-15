@@ -62,14 +62,18 @@ class _FreeTalkTabState extends State<FreeTalkTab> {
   bool _learnFillDone = false;
   bool _useKeyboardSpelling = false;
 
-  // Phase 1 [练] sub-steps: 0=选词义, 1=选词组, 2=听声波选意思, 3=跟读单词, 4=跟读句子
+  // Phase 1 [练] sub-steps (6 rich sentence-building drills!):
+  // 0=选正确翻译, 1=听声波选释义, 2=双头像气泡补全对话, 3=词块拼句翻译, 4=跟读例句1, 5=朗读变体句2
   int _practiceStep = 0;
   List<String> _practiceOptions = [];
   String? _practicePicked;
   bool? _practiceOk;
+  List<String> _chunkPool = [];
+  List<int> _chunkUsedIdx = [];
   int? _lastSpeakScore;
   String? _lastRecPath;
   int _speakTries = 0;
+  bool _generatingAiPack = false;
 
   // Phase 2 [用] dialogue turn index
   int _useTurnIdx = 0;
@@ -151,36 +155,93 @@ class _FreeTalkTabState extends State<FreeTalkTab> {
     _practiceStep = step;
     _practicePicked = null;
     _practiceOk = null;
+    _chunkPool = [];
+    _chunkUsedIdx = [];
     _lastSpeakScore = null;
     _lastRecPath = null;
     _speakTries = 0;
     _sttError = null;
 
     if (step == 0) {
+      // 1) 看中文选正确英文翻译整句
       _practiceOptions = <String>{
-        c.targetPosZh,
-        'excl. 谢谢',
-        'excl. 再见',
-      }.toList()
-        ..shuffle(_rng);
-      widget.voice.speak(c.targetWord, tutor: _tutor);
-    } else if (step == 1) {
-      _practiceOptions = <String>{
-        c.phraseEn,
+        c.fillBlankFullEn,
         ...c.wrongPhrases.take(2),
       }.toList()
         ..shuffle(_rng);
-    } else if (step == 2) {
+    } else if (step == 1) {
+      // 2) 听声波选中文释义
       _practiceOptions = <String>{
         c.listenMeaningCorrectZh,
         ...c.listenMeaningWrongsZh.take(2),
       }.toList()
         ..shuffle(_rng);
       widget.voice.speak(c.listenAudioEn, tutor: _tutor);
+    } else if (step == 2) {
+      // 3) 双头像气泡情景对话补全
+      _practiceOptions = <String>{
+        c.effectiveDialogReply,
+        ...c.effectiveDialogWrongs.take(2),
+      }.toList()
+        ..shuffle(_rng);
+      widget.voice.speak(c.effectiveDialogPrompt, tutor: _tutor);
     } else if (step == 3) {
-      widget.voice.speak(c.targetWord, tutor: _tutor);
+      // 4) 词块拼句翻译
+      final missing = c.chunkMissingWords.isNotEmpty
+          ? c.chunkMissingWords
+          : [c.fillBlankAnswer];
+      _chunkPool = [...missing]..shuffle(_rng);
+      _chunkUsedIdx = [];
     } else if (step == 4) {
+      // 5) 跟读例句 1
       widget.voice.speak(c.fillBlankFullEn, tutor: _tutor);
+      widget.voice.prewarm(c.effectiveAltEn, tutor: _tutor);
+    } else if (step == 5) {
+      // 6) 朗读变体句 2
+      widget.voice.speak(c.effectiveAltEn, tutor: _tutor);
+      if (c.useTurns.isNotEmpty) {
+        widget.voice.prewarm(c.useTurns.first.tutorEn, tutor: _tutor);
+      }
+    }
+  }
+
+  Future<void> _generateFreshAiDrillPack() async {
+    if (_generatingAiPack) return;
+    if (!widget.settings.hasApiKey) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('请先在设置中填入 DeepSeek API Key 即可一键生成全新实战题组')),
+      );
+      return;
+    }
+    FeedbackService.instance.select();
+    setState(() => _generatingAiPack = true);
+    try {
+      final fresh = await _ai.generateFreeTalkDrillPack(
+        settings: widget.settings,
+        lesson: _lesson,
+      );
+      if (!mounted) return;
+      FeedbackService.instance.complete();
+      setState(() {
+        _concepts = fresh;
+        _conceptIdx = 0;
+        _phase = 0;
+        _weakPoints.clear();
+        _inWeakReinforce = false;
+        _generatingAiPack = false;
+        _resetLearnState();
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('✨ 已围绕今日所学词生成 ${fresh.length} 组全新实战问答！'),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _generatingAiPack = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('生成失败：$e')),
+      );
     }
   }
 
@@ -751,6 +812,30 @@ class _FreeTalkTabState extends State<FreeTalkTab> {
               ),
               const Spacer(),
               // 开口 X次 badge
+              InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: _generatingAiPack ? null : _generateFreshAiDrillPack,
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF39D98A).withValues(alpha: 0.25),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: const Color(0xFF7CE89E).withValues(alpha: 0.7),
+                    ),
+                  ),
+                  child: Text(
+                    _generatingAiPack ? '生成中...' : '✨ AI换新题',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
               Container(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -1284,17 +1369,21 @@ class _FreeTalkTabState extends State<FreeTalkTab> {
     }
   }
 
-  // ---- PHASE 1: [练] (White Bottom Drawer Card — FreeTalk Screenshots 18-23) ----
+  // ---- PHASE 1: [练] (White Bottom Drawer Card — 6 Sentence-Expansion Drills!) ----
 
   Widget _buildPracticePhase() {
     final c = _concepts[_conceptIdx];
     final titles = [
-      '请选择正确的词义',
-      '请选择正确的词组',
-      '请选择所听句子的意思',
-      '请跟读单词',
+      '请选择正确的翻译',
+      '请选出所听内容的释义',
+      '请选择正确的表达补全对话',
+      '请翻译句子',
       '请跟读句子',
+      '请朗读完整句子',
     ];
+    final missingTarget = c.chunkMissingWords.isNotEmpty
+        ? c.chunkMissingWords
+        : [c.fillBlankAnswer];
 
     return Container(
       width: double.infinity,
@@ -1326,33 +1415,19 @@ class _FreeTalkTabState extends State<FreeTalkTab> {
               ),
               const Spacer(),
               Text(
-                '${_practiceStep + 1}/5',
+                '${_practiceStep + 1}/6',
                 style: const TextStyle(color: Colors.grey, fontSize: 13),
               ),
             ],
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 22),
 
           if (_practiceStep <= 2) ...[
-            // Prompt header (Word / Chinese phrase / Audio Waveform!)
             if (_practiceStep == 0)
               Center(
-                child: InkWell(
-                  onTap: () => widget.voice.speak(c.targetWord, tutor: _tutor),
-                  child: Text(
-                    c.targetWord,
-                    style: const TextStyle(
-                      fontSize: 30,
-                      fontWeight: FontWeight.w900,
-                      color: Colors.black87,
-                    ),
-                  ),
-                ),
-              )
-            else if (_practiceStep == 1)
-              Center(
                 child: Text(
-                  c.phraseZh,
+                  c.fillBlankZh,
+                  textAlign: TextAlign.center,
                   style: const TextStyle(
                     fontSize: 23,
                     fontWeight: FontWeight.w800,
@@ -1360,12 +1435,14 @@ class _FreeTalkTabState extends State<FreeTalkTab> {
                   ),
                 ),
               )
-            else
+            else if (_practiceStep == 1)
               Center(
                 child: InkWell(
                   borderRadius: BorderRadius.circular(18),
-                  onTap: () =>
-                      widget.voice.speak(c.listenAudioEn, tutor: _tutor),
+                  onTap: () {
+                    FeedbackService.instance.innerTap();
+                    widget.voice.speak(c.listenAudioEn, tutor: _tutor);
+                  },
                   child: Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 24,
@@ -1397,9 +1474,98 @@ class _FreeTalkTabState extends State<FreeTalkTab> {
                     ),
                   ),
                 ),
+              )
+            else ...[
+              // Step 2: Dual-avatar chat bubble dialogue completion!
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  CircleAvatar(
+                    radius: 18,
+                    backgroundImage: AssetImage(_tutor.assetPath),
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(14),
+                      onTap: () {
+                        FeedbackService.instance.innerTap();
+                        widget.voice
+                            .speak(c.effectiveDialogPrompt, tutor: _tutor);
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 11,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF6F7F8),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: Colors.black12),
+                        ),
+                        child: Text(
+                          c.effectiveDialogPrompt,
+                          style: const TextStyle(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.black87,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
+              const SizedBox(height: 10),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  Flexible(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 11,
+                      ),
+                      decoration: BoxDecoration(
+                        color: _practiceOk == true
+                            ? const Color(0xFFE6F9ED)
+                            : Colors.white,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: _practiceOk == true
+                              ? const Color(0xFF28C76F)
+                              : Colors.black12,
+                        ),
+                      ),
+                      child: Text(
+                        _practiceOk == true
+                            ? c.effectiveDialogReply
+                            : '____  ____  ____',
+                        style: TextStyle(
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w700,
+                          color: _practiceOk == true
+                              ? const Color(0xFF1E9E54)
+                              : Colors.black45,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  const CircleAvatar(
+                    radius: 18,
+                    backgroundColor: Color(0xFFE6F9ED),
+                    child: Icon(
+                      Icons.person_rounded,
+                      color: Color(0xFF1E9E54),
+                      size: 20,
+                    ),
+                  ),
+                ],
+              ),
+            ],
 
-            const SizedBox(height: 24),
+            const SizedBox(height: 22),
             for (final opt in _practiceOptions)
               Padding(
                 padding: const EdgeInsets.only(bottom: 12),
@@ -1409,15 +1575,15 @@ class _FreeTalkTabState extends State<FreeTalkTab> {
                       ? null
                       : () {
                           final expected = _practiceStep == 0
-                              ? c.targetPosZh
+                              ? c.fillBlankFullEn
                               : (_practiceStep == 1
-                                  ? c.phraseEn
-                                  : c.listenMeaningCorrectZh);
+                                  ? c.listenMeaningCorrectZh
+                                  : c.effectiveDialogReply);
                           final ok = opt == expected;
                           if (ok) {
                             FeedbackService.instance.correct();
-                            if (_practiceStep == 1) {
-                              widget.voice.speak(c.phraseEn, tutor: _tutor);
+                            if (_practiceStep != 1) {
+                              widget.voice.speak(expected, tutor: _tutor);
                             }
                             setState(() {
                               _practicePicked = opt;
@@ -1425,7 +1591,7 @@ class _FreeTalkTabState extends State<FreeTalkTab> {
                             });
                           } else {
                             FeedbackService.instance.wrong();
-                            _recordWeak(c.phraseEn, c.phraseZh, '练习环节曾选错');
+                            _recordWeak(c.fillBlankFullEn, c.fillBlankZh, '实战组句曾选错');
                             setState(() {
                               _practicePicked = opt;
                               _practiceOk = false;
@@ -1487,7 +1653,7 @@ class _FreeTalkTabState extends State<FreeTalkTab> {
                     ),
                   ),
                   onPressed: () {
-                    FeedbackService.instance.tap();
+                    FeedbackService.instance.innerTap();
                     setState(() => _preparePracticeStep(_practiceStep + 1));
                   },
                   child: const Text(
@@ -1497,17 +1663,223 @@ class _FreeTalkTabState extends State<FreeTalkTab> {
                 ),
               ),
             ],
+          ] else if (_practiceStep == 3) ...[
+            // Step 3: Word-chunk sentence translation builder (Screenshot 9!)
+            Center(
+              child: Text(
+                c.chunkTargetZh.isNotEmpty ? c.chunkTargetZh : c.fillBlankZh,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                  color: Colors.black87,
+                ),
+              ),
+            ),
+            const SizedBox(height: 22),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Flexible(
+                  child: Container(
+                    constraints: const BoxConstraints(minWidth: 140),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      border: Border(
+                        bottom: BorderSide(
+                          color: _practiceOk == true
+                              ? const Color(0xFF28C76F)
+                              : (_practiceOk == false
+                                  ? Colors.redAccent
+                                  : Colors.black54),
+                          width: 2,
+                        ),
+                      ),
+                    ),
+                    child: Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: _chunkUsedIdx.isEmpty
+                          ? [
+                              const Text(
+                                '点下方词块拼句',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  color: Colors.black38,
+                                ),
+                              ),
+                            ]
+                          : List.generate(_chunkUsedIdx.length, (pos) {
+                              final word = _chunkPool[_chunkUsedIdx[pos]];
+                              return InkWell(
+                                borderRadius: BorderRadius.circular(10),
+                                onTap: _practiceOk == true
+                                    ? null
+                                    : () {
+                                        FeedbackService.instance.innerTap();
+                                        setState(() {
+                                          _chunkUsedIdx.removeAt(pos);
+                                          _practiceOk = null;
+                                        });
+                                      },
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFE6F9ED),
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: Text(
+                                    word,
+                                    style: const TextStyle(
+                                      fontSize: 17,
+                                      fontWeight: FontWeight.w800,
+                                      color: Color(0xFF1E9E54),
+                                    ),
+                                  ),
+                                ),
+                              );
+                            }),
+                    ),
+                  ),
+                ),
+                if (c.chunkSuffix.isNotEmpty) ...[
+                  const SizedBox(width: 8),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(
+                      c.chunkSuffix,
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.black87,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            const SizedBox(height: 24),
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 10,
+              runSpacing: 10,
+              children: List.generate(_chunkPool.length, (i) {
+                final used = _chunkUsedIdx.contains(i);
+                return Opacity(
+                  opacity: used ? 0.25 : 1.0,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: used || _practiceOk == true
+                        ? null
+                        : () {
+                            FeedbackService.instance.innerTap();
+                            setState(() {
+                              _chunkUsedIdx.add(i);
+                              _practiceOk = null;
+                            });
+                            if (_chunkUsedIdx.length == missingTarget.length) {
+                              final built = _chunkUsedIdx
+                                  .map((idx) => _chunkPool[idx])
+                                  .join(' ')
+                                  .toLowerCase();
+                              final want =
+                                  missingTarget.join(' ').toLowerCase();
+                              if (built == want) {
+                                FeedbackService.instance.correct();
+                                final fullBuilt =
+                                    '${missingTarget.join(' ')} ${c.chunkSuffix}'
+                                        .trim();
+                                widget.voice.speak(fullBuilt, tutor: _tutor);
+                                setState(() => _practiceOk = true);
+                              } else {
+                                FeedbackService.instance.wrong();
+                                setState(() => _practiceOk = false);
+                              }
+                            }
+                          },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 11,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF6F7F8),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: Colors.black12),
+                      ),
+                      child: Text(
+                        _chunkPool[i],
+                        style: const TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                          color: Colors.black87,
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              }),
+            ),
+            const SizedBox(height: 24),
+            if (_practiceOk == false)
+              Center(
+                child: TextButton(
+                  onPressed: () {
+                    FeedbackService.instance.innerTap();
+                    setState(() {
+                      _chunkUsedIdx.clear();
+                      _practiceOk = null;
+                    });
+                  },
+                  child: const Text('顺序差一点哦，点此清空重拼'),
+                ),
+              ),
+            SizedBox(
+              height: 50,
+              child: FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: _practiceOk == true
+                      ? const Color(0xFF39D98A)
+                      : Colors.grey.shade300,
+                  foregroundColor: Colors.black87,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(26),
+                  ),
+                ),
+                onPressed: _practiceOk == true
+                    ? () {
+                        FeedbackService.instance.innerTap();
+                        setState(() => _preparePracticeStep(4));
+                      }
+                    : null,
+                child: const Text(
+                  '继续',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                ),
+              ),
+            ),
           ] else ...[
-            // Step 3 (跟读单词) & Step 4 (跟读句子) — FreeTalk Screenshots 21-23!
+            // Step 4 (跟读例句1) & Step 5 (朗读变体句2) — Screenshots 10-11!
             const SizedBox(height: 10),
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 IconButton(
-                  onPressed: () => widget.voice.speak(
-                    _practiceStep == 3 ? c.targetWord : c.fillBlankFullEn,
-                    tutor: _tutor,
-                  ),
+                  onPressed: () {
+                    FeedbackService.instance.innerTap();
+                    widget.voice.speak(
+                      _practiceStep == 4 ? c.fillBlankFullEn : c.effectiveAltEn,
+                      tutor: _tutor,
+                    );
+                  },
                   icon: const Icon(
                     Icons.volume_up_rounded,
                     color: Color(0xFF6E8B74),
@@ -1516,10 +1888,10 @@ class _FreeTalkTabState extends State<FreeTalkTab> {
                 ),
                 Flexible(
                   child: Text(
-                    _practiceStep == 3 ? c.targetWord : c.fillBlankFullEn,
+                    _practiceStep == 4 ? c.fillBlankFullEn : c.effectiveAltEn,
                     textAlign: TextAlign.center,
                     style: const TextStyle(
-                      fontSize: 27,
+                      fontSize: 26,
                       fontWeight: FontWeight.w900,
                       color: Colors.black87,
                     ),
@@ -1529,7 +1901,7 @@ class _FreeTalkTabState extends State<FreeTalkTab> {
             ),
             const SizedBox(height: 6),
             Text(
-              _practiceStep == 3 ? c.targetPosZh : c.fillBlankZh,
+              _practiceStep == 4 ? c.fillBlankZh : c.effectiveAltZh,
               textAlign: TextAlign.center,
               style: const TextStyle(fontSize: 16, color: Colors.black54),
             ),
@@ -1595,9 +1967,9 @@ class _FreeTalkTabState extends State<FreeTalkTab> {
                           foregroundColor: Colors.black87,
                         ),
                         onPressed: () {
-                          FeedbackService.instance.tap();
-                          if (_practiceStep == 3) {
-                            setState(() => _preparePracticeStep(4));
+                          FeedbackService.instance.innerTap();
+                          if (_practiceStep == 4) {
+                            setState(() => _preparePracticeStep(5));
                           } else {
                             setState(_prepareUsePhase);
                           }
@@ -1652,11 +2024,12 @@ class _FreeTalkTabState extends State<FreeTalkTab> {
                   onPressed: _isTranscribing
                       ? null
                       : () => _toggleSpeakForTarget(
-                            targetEn: _practiceStep == 3
-                                ? c.targetWord
-                                : c.fillBlankFullEn,
-                            targetZh:
-                                _practiceStep == 3 ? c.targetPosZh : c.fillBlankZh,
+                            targetEn: _practiceStep == 4
+                                ? c.fillBlankFullEn
+                                : c.effectiveAltEn,
+                            targetZh: _practiceStep == 4
+                                ? c.fillBlankZh
+                                : c.effectiveAltZh,
                             onPassedOrExhausted: () {},
                           ),
                   icon: _isTranscribing
@@ -1682,8 +2055,9 @@ class _FreeTalkTabState extends State<FreeTalkTab> {
               Center(
                 child: TextButton(
                   onPressed: () {
-                    if (_practiceStep == 3) {
-                      setState(() => _preparePracticeStep(4));
+                    FeedbackService.instance.innerTap();
+                    if (_practiceStep == 4) {
+                      setState(() => _preparePracticeStep(5));
                     } else {
                       setState(_prepareUsePhase);
                     }
@@ -1742,6 +2116,52 @@ class _FreeTalkTabState extends State<FreeTalkTab> {
         for (int i = 0; i < visibleTurns; i++) ...[
           _buildUseTurnPair(c, i),
           const SizedBox(height: 12),
+        ],
+
+        // Screenshot 3: Warm Tutor Praise Card after completing all turns for this word!
+        if (_passedUseTurns.length >= c.useTurns.length) ...[
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.28),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Text(
+              c.completionPraiseZh.isNotEmpty
+                  ? c.completionPraiseZh
+                  : '非常棒！你已经熟练掌握了「${c.effectivePatternDisplay}」，趁热打铁继续下一个核心词！',
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 14.5,
+                fontWeight: FontWeight.w600,
+                height: 1.45,
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            height: 48,
+            child: FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFF39D98A),
+                foregroundColor: Colors.black87,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(24),
+                ),
+              ),
+              onPressed: _goNextConceptOrFinish,
+              child: Text(
+                _conceptIdx + 1 < _concepts.length
+                    ? '继续下一个核心词（${_conceptIdx + 2}/${_concepts.length}）→'
+                    : '完成本课实战，查看诊断报告 📊',
+                style: const TextStyle(
+                  fontSize: 15.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ),
         ],
       ],
     );
@@ -1992,10 +2412,19 @@ class _FreeTalkTabState extends State<FreeTalkTab> {
     if (idx + 1 < c.useTurns.length) {
       setState(() => _useTurnIdx = idx + 1);
       widget.voice.speak(c.useTurns[idx + 1].tutorEn, tutor: _tutor);
-    } else if (_conceptIdx + 1 < _concepts.length) {
-      // Advance to Concept #2 (just like FreeTalk Screenshot 27: hello -> name!)
-      await Future.delayed(const Duration(milliseconds: 550));
-      if (!mounted) return;
+      if (idx + 2 < c.useTurns.length) {
+        widget.voice.prewarm(c.useTurns[idx + 2].tutorEn, tutor: _tutor);
+      }
+    } else {
+      // Show warm tutor praise card right inside [用] phase!
+      FeedbackService.instance.complete();
+      setState(() {});
+    }
+  }
+
+  Future<void> _goNextConceptOrFinish() async {
+    FeedbackService.instance.innerTap();
+    if (_conceptIdx + 1 < _concepts.length) {
       setState(() {
         _conceptIdx++;
         _phase = 0;

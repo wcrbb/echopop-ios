@@ -8,6 +8,7 @@ class AiTutorProfile {
   final String assetPath;
   final String gender; // 'female' | 'male' | 'child_female' | 'child_male'
   final int kokoroSid; // Speaker ID in Kokoro-82M 11-speaker pack (0..10)
+  final String edgeVoiceName; // Microsoft Edge Neural expressive voice ID
   final double voiceFormantRatio; // 1.0 = adult studio, ~1.12 = natural youthful child voice
   final double pitch;
   final double rateMultiplier;
@@ -22,6 +23,7 @@ class AiTutorProfile {
     required this.assetPath,
     required this.gender,
     required this.kokoroSid,
+    required this.edgeVoiceName,
     this.voiceFormantRatio = 1.0,
     required this.pitch,
     required this.rateMultiplier,
@@ -40,6 +42,7 @@ class AiTutorProfile {
       assetPath: 'assets/images/tutors/tutor_emma.jpg',
       gender: 'female',
       kokoroSid: 1, // af_bella (sweet warm American female)
+      edgeVoiceName: 'en-US-EmmaMultilingualNeural',
       pitch: 1.05,
       rateMultiplier: 0.94,
       greetingEn: "Hi there! Let's take it step by step today.",
@@ -53,6 +56,7 @@ class AiTutorProfile {
       assetPath: 'assets/images/tutors/tutor_jake.jpg',
       gender: 'male',
       kokoroSid: 5, // am_adam (sunny natural American male)
+      edgeVoiceName: 'en-US-AndrewMultilingualNeural',
       pitch: 0.86,
       rateMultiplier: 1.0,
       greetingEn: "Hey friend! Ready for some real everyday English?",
@@ -66,6 +70,7 @@ class AiTutorProfile {
       assetPath: 'assets/images/tutors/tutor_sophia.jpg',
       gender: 'female',
       kokoroSid: 3, // af_sarah (confident articulate female mentor)
+      edgeVoiceName: 'en-US-AvaMultilingualNeural',
       pitch: 0.97,
       rateMultiplier: 0.98,
       greetingEn: "Welcome! Let's make your English clear and confident.",
@@ -79,6 +84,7 @@ class AiTutorProfile {
       assetPath: 'assets/images/tutors/tutor_oliver.jpg',
       gender: 'male',
       kokoroSid: 6, // am_michael (rich calm gentleman male)
+      edgeVoiceName: 'en-US-BrianMultilingualNeural',
       pitch: 0.80,
       rateMultiplier: 0.95,
       greetingEn: "Good to see you! Shall we begin today's practice?",
@@ -92,6 +98,7 @@ class AiTutorProfile {
       assetPath: 'assets/images/tutors/tutor_lily.jpg',
       gender: 'child_female',
       kokoroSid: 4, // af_sky + child formant shift
+      edgeVoiceName: 'en-US-AnaNeural',
       voiceFormantRatio: 1.13,
       pitch: 1.28,
       rateMultiplier: 0.95,
@@ -106,6 +113,7 @@ class AiTutorProfile {
       assetPath: 'assets/images/tutors/tutor_leo.jpg',
       gender: 'child_male',
       kokoroSid: 10, // bm_lewis + youthful boy formant shift
+      edgeVoiceName: 'en-GB-RyanNeural',
       voiceFormantRatio: 1.12,
       pitch: 1.18,
       rateMultiplier: 0.97,
@@ -252,6 +260,18 @@ class FreeTalkConcept {
   final String useContextZh;
   final String useContextEn;
   final List<FreeTalkUseTurn> useTurns;
+  // V4.8 Rich multi-sentence [学 -> 练(6步组句) -> 用(3~4轮多问法问答)] fields
+  final String patternDisplay; // e.g. 'My name is ...'
+  final String patternZh; // e.g. '我的名字叫...'
+  final String altSentenceEn; // e.g. 'My name is Anna.'
+  final String altSentenceZh; // e.g. '我的名字叫安娜。'
+  final String dialogPromptEn; // e.g. 'What is your name?'
+  final String dialogReplyEn; // e.g. 'My name is Anna.'
+  final List<String> dialogWrongsEn;
+  final List<String> chunkMissingWords; // e.g. ['My', 'name']
+  final String chunkSuffix; // e.g. 'is David.'
+  final String chunkTargetZh; // e.g. '我的名字叫大卫。'
+  final String completionPraiseZh;
 
   const FreeTalkConcept({
     required this.situationPromptZh,
@@ -272,7 +292,36 @@ class FreeTalkConcept {
     required this.useContextZh,
     required this.useContextEn,
     required this.useTurns,
+    this.patternDisplay = '',
+    this.patternZh = '',
+    this.altSentenceEn = '',
+    this.altSentenceZh = '',
+    this.dialogPromptEn = '',
+    this.dialogReplyEn = '',
+    this.dialogWrongsEn = const [],
+    this.chunkMissingWords = const [],
+    this.chunkSuffix = '',
+    this.chunkTargetZh = '',
+    this.completionPraiseZh = '',
   });
+
+  String get effectivePatternDisplay =>
+      patternDisplay.isNotEmpty ? patternDisplay : targetWord;
+  String get effectivePatternZh =>
+      patternZh.isNotEmpty ? patternZh : targetPosZh;
+  String get effectiveAltEn =>
+      altSentenceEn.isNotEmpty ? altSentenceEn : fillBlankFullEn;
+  String get effectiveAltZh =>
+      altSentenceZh.isNotEmpty ? altSentenceZh : fillBlankZh;
+  String get effectiveDialogPrompt => dialogPromptEn.isNotEmpty
+      ? dialogPromptEn
+      : (useTurns.isNotEmpty ? useTurns.first.tutorEn : 'Can you say this in English?');
+  String get effectiveDialogReply => dialogReplyEn.isNotEmpty
+      ? dialogReplyEn
+      : (useTurns.isNotEmpty ? useTurns.first.replyEn : fillBlankFullEn);
+  List<String> get effectiveDialogWrongs => dialogWrongsEn.length >= 2
+      ? dialogWrongsEn
+      : const ['I like red apples.', 'The book is on the table.'];
 
   Map<String, dynamic> toJson() => {
         'situationPromptZh': situationPromptZh,
@@ -293,6 +342,17 @@ class FreeTalkConcept {
         'useContextZh': useContextZh,
         'useContextEn': useContextEn,
         'useTurns': useTurns.map((e) => e.toJson()).toList(),
+        'patternDisplay': patternDisplay,
+        'patternZh': patternZh,
+        'altSentenceEn': altSentenceEn,
+        'altSentenceZh': altSentenceZh,
+        'dialogPromptEn': dialogPromptEn,
+        'dialogReplyEn': dialogReplyEn,
+        'dialogWrongsEn': dialogWrongsEn,
+        'chunkMissingWords': chunkMissingWords,
+        'chunkSuffix': chunkSuffix,
+        'chunkTargetZh': chunkTargetZh,
+        'completionPraiseZh': completionPraiseZh,
       };
 
   factory FreeTalkConcept.fromJson(Map<String, dynamic> json) => FreeTalkConcept(
@@ -321,6 +381,21 @@ class FreeTalkConcept {
         useTurns: (json['useTurns'] as List<dynamic>? ?? [])
             .map((e) => FreeTalkUseTurn.fromJson(e as Map<String, dynamic>))
             .toList(),
+        patternDisplay: json['patternDisplay'] as String? ?? '',
+        patternZh: json['patternZh'] as String? ?? '',
+        altSentenceEn: json['altSentenceEn'] as String? ?? '',
+        altSentenceZh: json['altSentenceZh'] as String? ?? '',
+        dialogPromptEn: json['dialogPromptEn'] as String? ?? '',
+        dialogReplyEn: json['dialogReplyEn'] as String? ?? '',
+        dialogWrongsEn: (json['dialogWrongsEn'] as List<dynamic>? ?? [])
+            .map((e) => e.toString())
+            .toList(),
+        chunkMissingWords: (json['chunkMissingWords'] as List<dynamic>? ?? [])
+            .map((e) => e.toString())
+            .toList(),
+        chunkSuffix: json['chunkSuffix'] as String? ?? '',
+        chunkTargetZh: json['chunkTargetZh'] as String? ?? '',
+        completionPraiseZh: json['completionPraiseZh'] as String? ?? '',
       );
 }
 

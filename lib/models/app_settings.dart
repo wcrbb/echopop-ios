@@ -12,7 +12,8 @@ class AppSettings {
   final String activeTutorId;
   final String difficultyMode; // easy, hard
   final String speakingTolerance; // 'duolingo' | 'standard' | 'strict'
-  final String ttsMode; // 'unified_us' (100% consistent loud en-US) | 'youdao_us' (US human words + en-US sentences)
+  final String ttsMode; // 'edge_neural' (cloud expressive + offline fallback) | 'local_kokoro' (offline Kokoro/system)
+  final bool bilingualWordAudio; // Speak English word then Chinese meaning in Word Learn
   final double defaultSpeechRate;
   final bool blindListening;
   final bool autoPlayAiVoice;
@@ -41,7 +42,8 @@ class AppSettings {
     this.activeTutorId = 'emma',
     this.difficultyMode = 'easy',
     this.speakingTolerance = 'duolingo',
-    this.ttsMode = 'unified_us',
+    this.ttsMode = 'edge_neural',
+    this.bilingualWordAudio = false,
     this.defaultSpeechRate = 0.46,
     this.blindListening = false,
     this.autoPlayAiVoice = true,
@@ -86,6 +88,7 @@ class AppSettings {
     String? difficultyMode,
     String? speakingTolerance,
     String? ttsMode,
+    bool? bilingualWordAudio,
     double? defaultSpeechRate,
     bool? blindListening,
     bool? autoPlayAiVoice,
@@ -114,6 +117,7 @@ class AppSettings {
       difficultyMode: difficultyMode ?? this.difficultyMode,
       speakingTolerance: speakingTolerance ?? this.speakingTolerance,
       ttsMode: ttsMode ?? this.ttsMode,
+      bilingualWordAudio: bilingualWordAudio ?? this.bilingualWordAudio,
       defaultSpeechRate: defaultSpeechRate ?? this.defaultSpeechRate,
       blindListening: blindListening ?? this.blindListening,
       autoPlayAiVoice: autoPlayAiVoice ?? this.autoPlayAiVoice,
@@ -145,6 +149,7 @@ class AppSettings {
         'difficultyMode': difficultyMode,
         'speakingTolerance': speakingTolerance,
         'ttsMode': ttsMode,
+        'bilingualWordAudio': bilingualWordAudio,
         'defaultSpeechRate': defaultSpeechRate,
         'blindListening': blindListening,
         'autoPlayAiVoice': autoPlayAiVoice,
@@ -177,7 +182,10 @@ class AppSettings {
       activeTutorId: json['activeTutorId'] as String? ?? 'emma',
       difficultyMode: json['difficultyMode'] as String? ?? 'easy',
       speakingTolerance: json['speakingTolerance'] as String? ?? 'duolingo',
-      ttsMode: json['ttsMode'] as String? ?? 'unified_us',
+      ttsMode: (json['ttsMode'] as String?) == 'local_kokoro'
+          ? 'local_kokoro'
+          : 'edge_neural',
+      bilingualWordAudio: json['bilingualWordAudio'] as bool? ?? false,
       defaultSpeechRate: (json['defaultSpeechRate'] as num?)?.toDouble() ?? 0.46,
       blindListening: json['blindListening'] as bool? ?? false,
       autoPlayAiVoice: json['autoPlayAiVoice'] as bool? ?? true,

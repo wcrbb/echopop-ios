@@ -534,6 +534,84 @@ Include 3 complete lessons in "lessons".
     return CourseUnit.fromJson(map);
   }
 
+  /// V4.8: Generates a brand-new multi-word [学 -> 练(6步组句) -> 用(3~4轮问答)] practice pack
+  /// strictly built around today's learned words (NOT repeating the main lesson's lines!).
+  Future<List<FreeTalkConcept>> generateFreeTalkDrillPack({
+    required AppSettings settings,
+    required CourseLesson lesson,
+  }) async {
+    final focusWords = lesson.words
+        .take(4)
+        .map((w) => '${w.word} (${w.zh})')
+        .join(', ');
+    final prompt = '''
+You are an expert spoken-English coach creating a practical [Learn -> Practice -> Use] speaking drill pack for a Chinese learner (Level: ${settings.level}).
+Today's main lesson already taught these words: $focusWords
+Lesson theme: ${lesson.title} (${lesson.subtitleEn})
+
+IMPORTANT RULES:
+1. Do NOT repeat the main lesson's verbatim lines. Create FRESH everyday sentences and varied Q&A dialogues around EACH of the 4 words!
+2. Return strictly valid JSON with a "concepts" array of 4 items (1 per word).
+3. For EACH concept, provide:
+   - "situationPromptZh": Chinese scenario prompt asking which expression fits
+   - "targetWord": the core word/pattern (e.g. "I am from ...")
+   - "targetPosZh": Chinese meaning of the pattern (e.g. "我来自...")
+   - "wrongWord": 1 plausible distractor pattern (e.g. "My name is ...")
+   - "wrongPosZh": Chinese meaning of the distractor
+   - "patternDisplay": display pattern (e.g. "I am from ...")
+   - "patternZh": Chinese pattern meaning
+   - "fillBlankTemplate": sentence with "_____" for the key word
+   - "fillBlankAnswer": the missing word
+   - "fillBlankFullEn": fresh natural Example Sentence #1 (4~8 words)
+   - "fillBlankZh": Chinese translation of Sentence #1
+   - "altSentenceEn": DIFFERENT fresh Example Sentence #2 using the same word/pattern (4~8 words)
+   - "altSentenceZh": Chinese translation of Sentence #2
+   - "phraseEn": Example Sentence #1
+   - "phraseZh": Chinese translation of Sentence #1
+   - "wrongPhrases": 2 unrelated English sentences as distractors
+   - "listenAudioEn": Example Sentence #1
+   - "listenMeaningCorrectZh": Chinese translation of Sentence #1
+   - "listenMeaningWrongsZh": 2 wrong Chinese meanings
+   - "dialogPromptEn": natural short question from tutor (e.g. "Where are you from?")
+   - "dialogReplyEn": natural reply using today's word (e.g. "I am from Beijing.")
+   - "dialogWrongsEn": 2 unrelated English replies
+   - "chunkMissingWords": 2~3 opening words of a fresh sentence to assemble (e.g. ["I", "am", "from"])
+   - "chunkSuffix": remaining tail of that sentence (e.g. "Shanghai.")
+   - "chunkTargetZh": Chinese translation of that assembled sentence
+   - "useContextZh": Chinese scenario card text
+   - "useContextEn": English scenario card text
+   - "completionPraiseZh": warm Chinese praise after finishing this word's Q&A
+   - "useTurns": 3 to 4 VARIED real-life Q&A turns (each with tutorEn, tutorZh, replyEn, replyZh) where tutor asks in 3~4 different ways and learner answers using today's target word/pattern!
+
+Output ONLY raw JSON: {"concepts": [ ... ]}
+''';
+
+    final content = await _callLlm(
+      settings: settings,
+      messages: [
+        {
+          'role': 'system',
+          'content':
+              'You are an expert English speaking coach. Output strictly valid JSON only.'
+        },
+        {'role': 'user', 'content': prompt},
+      ],
+      timeoutSeconds: 65,
+    );
+
+    final map = _extractJsonObject(content);
+    final raw = (map['concepts'] as List<dynamic>? ?? []);
+    final list = raw
+        .whereType<Map<String, dynamic>>()
+        .map(FreeTalkConcept.fromJson)
+        .where((c) => c.targetWord.isNotEmpty && c.useTurns.isNotEmpty)
+        .toList();
+    if (list.isEmpty) {
+      throw Exception('AI 未返回有效实战题组，请稍后重试');
+    }
+    return list;
+  }
+
   String _buildSystemPrompt({
     required AppSettings settings,
     required Lesson? lesson,
