@@ -12,8 +12,8 @@ class AppSettings {
   final String activeTutorId;
   final String difficultyMode; // easy, hard
   final String speakingTolerance; // 'duolingo' | 'standard' | 'strict'
-  final String ttsMode; // 'edge_neural' (cloud expressive + offline fallback) | 'local_kokoro' (offline Kokoro/system)
-  final bool bilingualWordAudio; // Speak English word then Chinese meaning in Word Learn
+  final String ttsMode; // 'unified_us' | 'youdao_us'
+  final int preferredKokoroSid; // -1 = follow tutor default, 0..10 = locked native Kokoro voice
   final double defaultSpeechRate;
   final bool blindListening;
   final bool autoPlayAiVoice;
@@ -42,8 +42,8 @@ class AppSettings {
     this.activeTutorId = 'emma',
     this.difficultyMode = 'easy',
     this.speakingTolerance = 'duolingo',
-    this.ttsMode = 'edge_neural',
-    this.bilingualWordAudio = false,
+    this.ttsMode = 'unified_us',
+    this.preferredKokoroSid = -1,
     this.defaultSpeechRate = 0.46,
     this.blindListening = false,
     this.autoPlayAiVoice = true,
@@ -88,7 +88,7 @@ class AppSettings {
     String? difficultyMode,
     String? speakingTolerance,
     String? ttsMode,
-    bool? bilingualWordAudio,
+    int? preferredKokoroSid,
     double? defaultSpeechRate,
     bool? blindListening,
     bool? autoPlayAiVoice,
@@ -117,7 +117,7 @@ class AppSettings {
       difficultyMode: difficultyMode ?? this.difficultyMode,
       speakingTolerance: speakingTolerance ?? this.speakingTolerance,
       ttsMode: ttsMode ?? this.ttsMode,
-      bilingualWordAudio: bilingualWordAudio ?? this.bilingualWordAudio,
+      preferredKokoroSid: preferredKokoroSid ?? this.preferredKokoroSid,
       defaultSpeechRate: defaultSpeechRate ?? this.defaultSpeechRate,
       blindListening: blindListening ?? this.blindListening,
       autoPlayAiVoice: autoPlayAiVoice ?? this.autoPlayAiVoice,
@@ -149,7 +149,7 @@ class AppSettings {
         'difficultyMode': difficultyMode,
         'speakingTolerance': speakingTolerance,
         'ttsMode': ttsMode,
-        'bilingualWordAudio': bilingualWordAudio,
+        'preferredKokoroSid': preferredKokoroSid,
         'defaultSpeechRate': defaultSpeechRate,
         'blindListening': blindListening,
         'autoPlayAiVoice': autoPlayAiVoice,
@@ -182,10 +182,8 @@ class AppSettings {
       activeTutorId: json['activeTutorId'] as String? ?? 'emma',
       difficultyMode: json['difficultyMode'] as String? ?? 'easy',
       speakingTolerance: json['speakingTolerance'] as String? ?? 'duolingo',
-      ttsMode: (json['ttsMode'] as String?) == 'local_kokoro'
-          ? 'local_kokoro'
-          : 'edge_neural',
-      bilingualWordAudio: json['bilingualWordAudio'] as bool? ?? false,
+      ttsMode: json['ttsMode'] as String? ?? 'unified_us',
+      preferredKokoroSid: json['preferredKokoroSid'] as int? ?? -1,
       defaultSpeechRate: (json['defaultSpeechRate'] as num?)?.toDouble() ?? 0.46,
       blindListening: json['blindListening'] as bool? ?? false,
       autoPlayAiVoice: json['autoPlayAiVoice'] as bool? ?? true,

@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 import '../models/app_settings.dart';
 import '../models/course_models.dart';
 import '../services/backup_service.dart';
-import '../services/edge_tts_service.dart';
 import '../services/feedback_service.dart';
 import '../services/lan_sync_service.dart';
 import '../services/reminder_service.dart';
@@ -56,7 +55,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late String _backgroundPattern;
   late String _speakingTolerance;
   late String _ttsMode;
-  late bool _bilingualWordAudio;
+  late int _preferredKokoroSid;
   late bool _blindListening;
   late bool _autoPlay;
   late bool _enableHaptics;
@@ -83,7 +82,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   // Kokoro Neural Multi-Speaker Human Voice Pack state
   double _kokoroProgress = 0.0;
   String? _kokoroStatusMsg;
-  double _edgeCacheMb = 0.0;
 
   @override
   void initState() {
@@ -99,8 +97,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _themeId = s.themeId;
     _backgroundPattern = s.backgroundPattern;
     _speakingTolerance = s.speakingTolerance;
-    _ttsMode = s.ttsMode == 'local_kokoro' ? 'local_kokoro' : 'edge_neural';
-    _bilingualWordAudio = s.bilingualWordAudio;
+    _ttsMode = s.ttsMode;
+    _preferredKokoroSid = s.preferredKokoroSid;
     _blindListening = s.blindListening;
     _autoPlay = s.autoPlayAiVoice;
     _enableHaptics = s.enableHaptics;
@@ -117,13 +115,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (_lanHosting && _myWifiIp != null) {
       _lanStatusMsg = '✅ 同一 Wi-Fi 自动同步已开启（本机 IP: $_myWifiIp），两台设备同时打开 App 即自动合并！';
     }
-    _refreshEdgeCacheSize();
-  }
-
-  Future<void> _refreshEdgeCacheSize() async {
-    final bytes = await EdgeTtsService.instance.getCacheSizeBytes();
-    if (!mounted) return;
-    setState(() => _edgeCacheMb = bytes / (1024 * 1024));
   }
 
   @override
@@ -329,7 +320,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       backgroundPattern: _backgroundPattern,
       speakingTolerance: _speakingTolerance,
       ttsMode: _ttsMode,
-      bilingualWordAudio: _bilingualWordAudio,
+      preferredKokoroSid: _preferredKokoroSid,
       blindListening: _blindListening,
       autoPlayAiVoice: _autoPlay,
       enableHaptics: _enableHaptics,
@@ -854,65 +845,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
               ),
               const SizedBox(height: 10),
-              SegmentedButton<String>(
-                segments: const [
-                  ButtonSegment(
-                    value: 'edge_neural',
-                    label: Text('☁️ 云端温柔人声（推荐）'),
-                  ),
-                  ButtonSegment(
-                    value: 'local_kokoro',
-                    label: Text('📦 纯本地离线语音'),
-                  ),
-                ],
-                selected: {_ttsMode},
-                onSelectionChanged: (s) {
-                  setState(() => _ttsMode = s.first);
-                  widget.voice.updateSettings(
-                    widget.settings.copyWith(ttsMode: _ttsMode),
-                  );
-                },
-              ),
-              const SizedBox(height: 6),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      _ttsMode == 'edge_neural'
-                          ? '💡 微软 Edge 温柔情感神经人声，听过自动小体积缓存（当前 ${_edgeCacheMb.toStringAsFixed(1)} MB），断网自动回退本地 Kokoro。'
-                          : '💡 纯本地离线发声，零流量消耗，适合外出无网环境。',
-                      style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
-                    ),
-                  ),
-                  if (_edgeCacheMb >= 0.05)
-                    TextButton(
-                      style: TextButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                      ),
-                      onPressed: () async {
-                        await EdgeTtsService.instance.clearCache();
-                        await _refreshEdgeCacheSize();
-                        if (!context.mounted) return;
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('已清理云端语音缓存')),
-                        );
-                      },
-                      child: const Text('清缓存'),
-                    ),
-                ],
-              ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('🔊 新词英汉双语连播'),
-                subtitle: const Text('学新词时先读英文原声，停顿片刻后再念一遍中文释义（可随时开关）'),
-                value: _bilingualWordAudio,
-                onChanged: (v) {
-                  setState(() => _bilingualWordAudio = v);
-                  widget.voice.updateSettings(
-                    widget.settings.copyWith(bilingualWordAudio: v),
-                  );
-                },
-              ),
               const SizedBox(height: 12),
               Container(
                 padding: const EdgeInsets.all(14),
@@ -994,32 +926,58 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ],
                     const SizedBox(height: 10),
                     const Text(
-                      '🔊 点击试听 6 位外教音色：',
+                      '🔊 全部 11 位本地真人音色（点击即试听并选为常用音色）：',
                       style: TextStyle(
-                        fontSize: 12,
+                        fontSize: 12.5,
                         fontWeight: FontWeight.bold,
                         color: Colors.black87,
                       ),
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 8),
                     Wrap(
                       spacing: 8,
                       runSpacing: 8,
-                      children: AiTutorProfile.all.map((t) {
-                        return ActionChip(
-                          avatar: CircleAvatar(
-                            backgroundImage: AssetImage(t.assetPath),
+                      children: [
+                        ChoiceChip(
+                          selected: _preferredKokoroSid == -1,
+                          label: const Text(
+                            '🎭 跟随各外教默认',
+                            style: TextStyle(fontSize: 12),
                           ),
-                          label: Text(
-                            '${t.name} · ${t.badgeZh}',
-                            style: const TextStyle(fontSize: 12),
-                          ),
-                          onPressed: () {
+                          onSelected: (_) {
                             FeedbackService.instance.select();
-                            widget.voice.speak(t.greetingEn, tutor: t);
+                            setState(() => _preferredKokoroSid = -1);
+                            widget.voice.updateSettings(
+                              widget.settings.copyWith(preferredKokoroSid: -1),
+                            );
+                            widget.voice.speak(
+                              "Hi there! Let's practice English together today.",
+                            );
                           },
-                        );
-                      }).toList(),
+                        ),
+                        ...KokoroVoiceOption.all.map((opt) {
+                          final selected = _preferredKokoroSid == opt.sid;
+                          return ChoiceChip(
+                            selected: selected,
+                            label: Text(
+                              '${opt.labelZh}（${opt.styleZh}）',
+                              style: const TextStyle(fontSize: 11.5),
+                            ),
+                            onSelected: (_) {
+                              FeedbackService.instance.select();
+                              setState(() => _preferredKokoroSid = opt.sid);
+                              widget.voice.updateSettings(
+                                widget.settings
+                                    .copyWith(preferredKokoroSid: opt.sid),
+                              );
+                              widget.voice.speak(
+                                "Hello! Nice to meet you. Let's take it step by step today.",
+                                overrideKokoroSid: opt.sid,
+                              );
+                            },
+                          );
+                        }),
+                      ],
                     ),
                   ],
                 ),

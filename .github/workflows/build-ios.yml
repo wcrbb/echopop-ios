@@ -32,7 +32,7 @@ jobs:
       - name: Build Unsigned Release iOS App
         run: |
           set -o pipefail
-          if ! flutter build ios --release --no-codesign --build-name=4.8.0 --build-number=29 2>&1 | tee build.log; then
+          if ! flutter build ios --release --no-codesign --build-name=4.8.1 --build-number=30 2>&1 | tee build.log; then
             echo "### Flutter iOS 编译错误明细" >> $GITHUB_STEP_SUMMARY
             echo '```text' >> $GITHUB_STEP_SUMMARY
             grep -E "Error:|error:|fatal error:" build.log | head -n 50 >> $GITHUB_STEP_SUMMARY || tail -n 60 build.log >> $GITHUB_STEP_SUMMARY
@@ -40,28 +40,28 @@ jobs:
             exit 1
           fi
 
-      - name: Package Payload into 开口说-iOS-v4.8.ipa (适配万能签/全能签)
+      - name: Package Payload into 开口说-iOS-v4.8.1.ipa (适配万能签/全能签)
         run: |
           /usr/libexec/PlistBuddy -c "Print :CFBundleDisplayName" build/ios/iphoneos/Runner.app/Info.plist
           mkdir -p dist/Payload
           cp -R build/ios/iphoneos/Runner.app dist/Payload/
           cd dist
-          zip -qry "开口说-iOS-v4.8.ipa" Payload
-          ls -lh "开口说-iOS-v4.8.ipa"
+          zip -qry "开口说-iOS-v4.8.1.ipa" Payload
+          ls -lh "开口说-iOS-v4.8.1.ipa"
 
-      - name: Upload 开口说-iOS-v4.8.ipa to Actions Artifacts
+      - name: Upload 开口说-iOS-v4.8.1.ipa to Actions Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: echopop-ios-v4.8-ipa
-          path: dist/开口说-iOS-v4.8.ipa
+          name: echopop-ios-v4.8.1-ipa
+          path: dist/开口说-iOS-v4.8.1.ipa
           if-no-files-found: error
 
       - name: Publish Direct Download IPA to GitHub Releases
         uses: softprops/action-gh-release@v2
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         with:
-          tag_name: v4.8.0
-          name: "开口说 EchoPop V4.8 (iOS 未签名 IPA · 万能签直装)"
-          body: "iPhone / iPad 直接点击下方 `开口说-iOS-v4.8.ipa` 下载，导入万能签/全能签签名即可本地安装使用；V4.8 接入微软 Edge Neural 温柔情感神经人声（小体积 MP3 缓存+断网自动回退本地 Kokoro+设置页自由切换与清缓存）、新增「新词英汉双语连播」开关，并将实战页重磅升级为「围绕今日所学词汇 · 6步花式组句练习 + 每词3~4轮多问法真实问答 + 一键AI换新题」！"
-          files: dist/开口说-iOS-v4.8.ipa
+          tag_name: v4.8.1
+          name: "开口说 EchoPop V4.8.1 (iOS 未签名 IPA · 万能签直装)"
+          body: "iPhone / iPad 直接点击下方 `开口说-iOS-v4.8.1.ipa` 下载，导入万能签/全能签签名即可本地安装使用；V4.8.1 移除不稳定的 Edge 云端通道与新词英汉双语连播，回归纯本地离线发声，在设置页完整开放全部 11 位本地 Kokoro 真人英美音色（含隐藏轻柔女声 af_nicole 与 4 位英式音色）一键试听与自选，并保留 V4.8 升级版 6 步组句多轮问答实战！"
+          files: dist/开口说-iOS-v4.8.1.ipa
           overwrite_files: true

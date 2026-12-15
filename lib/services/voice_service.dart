@@ -14,7 +14,6 @@ import 'package:record/record.dart';
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 import '../models/app_settings.dart';
 import '../models/course_models.dart';
-import 'edge_tts_service.dart';
 
 class WordMatch {
   final String word;
@@ -58,7 +57,8 @@ void _kokoroWorkerEntry(SendPort mainPort) {
       final a = samples[i].abs();
       if (a > maxAbs) maxAbs = a;
     }
-    final gain = maxAbs > 0.02 ? (0.88 / maxAbs).clamp(0.6, 2.8) : 1.0;
+    // Warm, natural peak normalization (-2.2 dBFS so voice sounds soft & pleasant, never harsh!)
+    final gain = maxAbs > 0.02 ? (0.78 / maxAbs).clamp(0.55, 2.4) : 1.0;
 
     final dataBytes = samples.length * 2;
     final bd = ByteData(44 + dataBytes);
@@ -357,6 +357,7 @@ class VoiceService {
     String clean, {
     required bool slow,
     required AiTutorProfile activeTutor,
+    int? overrideSid,
   }) async {
     final port = _kokoroWorkerPort;
     if (port == null) return null;
@@ -365,8 +366,24 @@ class VoiceService {
     final cacheDir = Directory('${doc.path}/kokoro_audio_cache');
     if (!cacheDir.existsSync()) cacheDir.createSync(recursive: true);
 
+    final int effectiveSid = overrideSid ??
+        (_latestSettings.preferredKokoroSid >= 0 &&
+                _latestSettings.preferredKokoroSid <= 10
+            ? _latestSettings.preferredKokoroSid
+            : activeTutor.kokoroSid);
+    final double effectiveFormant = (overrideSid != null ||
+            (_latestSettings.preferredKokoroSid >= 0 &&
+                _latestSettings.preferredKokoroSid <= 10))
+        ? 1.0
+        : activeTutor.voiceFormantRatio;
+    final double effectiveRateMul = (overrideSid != null ||
+            (_latestSettings.preferredKokoroSid >= 0 &&
+                _latestSettings.preferredKokoroSid <= 10))
+        ? 1.0
+        : activeTutor.rateMultiplier;
+
     final cacheKey =
-        '${activeTutor.id}_${activeTutor.kokoroSid}_${slow ? "slow2" : "norm"}_${clean.toLowerCase()}';
+        'v2_sid${effectiveSid}_f${effectiveFormant.toStringAsFixed(2)}_${slow ? "slow2" : "norm"}_${clean.toLowerCase()}';
     final hash = sha256.convert(utf8.encode(cacheKey)).toString();
     final outPath = '${cacheDir.path}/$hash.wav';
     final wavFile = File(outPath);
@@ -377,10 +394,9 @@ class VoiceService {
     final inflight = _kokoroInflight[outPath];
     if (inflight != null) return inflight;
 
-    final baseSpeed = slow ? 0.58 : 0.96;
+    final baseSpeed = slow ? 0.58 : 0.94;
     final genSpeed =
-        ((baseSpeed * activeTutor.rateMultiplier) / activeTutor.voiceFormantRatio)
-            .clamp(0.48, 1.25);
+        ((baseSpeed * effectiveRateMul) / effectiveFormant).clamp(0.48, 1.25);
 
     final fut = () async {
       try {
@@ -391,9 +407,9 @@ class VoiceService {
           'cmd': 'synth',
           'id': id,
           'text': clean,
-          'sid': activeTutor.kokoroSid,
+          'sid': effectiveSid,
           'speed': genSpeed,
-          'formantRatio': activeTutor.voiceFormantRatio,
+          'formantRatio': effectiveFormant,
           'outPath': outPath,
         });
         final resp = await c.future.timeout(const Duration(seconds: 15));
@@ -410,7 +426,7 @@ class VoiceService {
     return fut;
   }
 
-  /// Silently pre-synthesizes the next card's sentence in the background
+  /// Silently pre-synthesizes the next card's sentence in the background worker Isolate
   /// so flipping to the next dialogue card plays instantaneously with zero lag!
   Future<void> prewarm(
     String text, {
@@ -418,20 +434,10 @@ class VoiceService {
     AiTutorProfile? tutor,
   }) async {
     final clean = text.trim();
-    if (clean.isEmpty) return;
+    if (clean.isEmpty || _kokoroWorkerPort == null) return;
     final activeTutor =
         tutor ?? AiTutorProfile.byId(_latestSettings.activeTutorId);
-    if (_latestSettings.ttsMode != 'local_kokoro') {
-      final f = await EdgeTtsService.instance.getOrSynthesize(
-        text: clean,
-        voiceName: activeTutor.edgeVoiceName,
-        slow: slow,
-      );
-      if (f != null) return;
-    }
-    if (_kokoroWorkerPort != null) {
-      await _ensureKokoroWavPath(clean, slow: slow, activeTutor: activeTutor);
-    }
+    await _ensureKokoroWavPath(clean, slow: slow, activeTutor: activeTutor);
   }
 
   /// One-tap download & background decompression of Kokoro-82M 11-Speaker Neural Human Voice Pack (~98MB).
@@ -554,15 +560,16 @@ class VoiceService {
     String text, {
     bool slow = false,
     AiTutorProfile? tutor,
+    int? overrideKokoroSid,
   }) async {
     final clean = text.trim();
     if (clean.isEmpty) return;
     final activeTutor =
         tutor ?? AiTutorProfile.byId(_latestSettings.activeTutorId);
     final reqKey =
-        '${activeTutor.id}_${slow ? "slow2" : "norm"}_${clean.toLowerCase()}';
+        '${overrideKokoroSid ?? _latestSettings.preferredKokoroSid}_${activeTutor.id}_${slow ? "slow2" : "norm"}_${clean.toLowerCase()}';
 
-    // If this exact (tutor, slow, text) is already synthesizing in background,
+    // If this exact (voice, slow, text) is already synthesizing in background,
     // don't cancel it on impatient double-tap — let it finish and play right away!
     if (_synthesizingSpeakKey == reqKey) return;
 
@@ -574,32 +581,7 @@ class VoiceService {
     await _player.stop();
     await _tts.stop();
 
-    // 1. Primary (when ttsMode == 'edge_neural'): Cloud Expressive Neural Human Voice
-    //    (Microsoft Edge Neural, cached locally as tiny MP3; auto-falls back to Kokoro if offline!)
-    if (_latestSettings.ttsMode != 'local_kokoro') {
-      _synthesizingSpeakKey = reqKey;
-      try {
-        final mp3 = await EdgeTtsService.instance.getOrSynthesize(
-          text: clean,
-          voiceName: activeTutor.edgeVoiceName,
-          slow: slow,
-        );
-        if (ticket != _speakTicket) return;
-        if (mp3 != null && mp3.existsSync()) {
-          await _player.setVolume(1.0);
-          await _player.setPlaybackRate(1.0);
-          await _player.play(DeviceFileSource(mp3.path));
-          return;
-        }
-      } catch (_) {
-      } finally {
-        if (_synthesizingSpeakKey == reqKey) {
-          _synthesizingSpeakKey = null;
-        }
-      }
-    }
-
-    // 2. Offline Primary / Fallback: Kokoro-82M Multi-Speaker Neural Human Voice (100% off-UI-thread Worker Isolate!)
+    // 1. Primary: Local Kokoro-82M 11-Speaker Neural Human Voice (100% offline, off-UI-thread Isolate!)
     if (_kokoroWorkerPort != null) {
       _synthesizingSpeakKey = reqKey;
       try {
@@ -607,6 +589,7 @@ class VoiceService {
           clean,
           slow: slow,
           activeTutor: activeTutor,
+          overrideSid: overrideKokoroSid,
         );
         if (ticket != _speakTicket) return;
         if (wavPath != null) {
@@ -648,62 +631,6 @@ class VoiceService {
     final baseRate = slow ? 0.26 : 0.48;
     await _tts.setSpeechRate((baseRate * activeTutor.rateMultiplier).clamp(0.20, 0.62));
     await _tts.speak(clean);
-  }
-
-  /// Speaks an English word and (if bilingualWordAudio is enabled & zh provided)
-  /// gently reads the Chinese meaning right after a brief pause!
-  Future<void> speakBilingualWord(
-    String en,
-    String zh, {
-    bool slow = false,
-    AiTutorProfile? tutor,
-  }) async {
-    await speak(en, slow: slow, tutor: tutor);
-    if (!_latestSettings.bilingualWordAudio) return;
-    final cleanZh = zh
-        .replaceAll(RegExp(r'\b(n|v|adj|adv|prep|pron|int|conj|aux|art|num)\.\s*'), '')
-        .replaceAll(RegExp(r'[（(][^）)]*[）)]'), '')
-        .split(RegExp(r'[；;/]'))
-        .first
-        .trim();
-    if (cleanZh.isEmpty) return;
-
-    final ticketAtStart = _speakTicket;
-    // Wait briefly for English word audio to finish (or ~1.1s max)
-    try {
-      await _player.onPlayerComplete.first.timeout(
-        Duration(milliseconds: slow ? 1700 : 1150),
-        onTimeout: () {},
-      );
-    } catch (_) {
-      await Future.delayed(Duration(milliseconds: slow ? 1100 : 800));
-    }
-    if (ticketAtStart != _speakTicket) return;
-    await Future.delayed(const Duration(milliseconds: 220));
-    if (ticketAtStart != _speakTicket) return;
-
-    // Try warm Edge Neural Chinese voice first, fallback to system zh-CN TTS
-    if (_latestSettings.ttsMode != 'local_kokoro') {
-      final zhMp3 = await EdgeTtsService.instance.getOrSynthesize(
-        text: cleanZh,
-        voiceName: 'zh-CN-XiaoxiaoNeural',
-        slow: false,
-      );
-      if (ticketAtStart != _speakTicket) return;
-      if (zhMp3 != null && zhMp3.existsSync()) {
-        await _player.setVolume(0.95);
-        await _player.setPlaybackRate(1.0);
-        await _player.play(DeviceFileSource(zhMp3.path));
-        return;
-      }
-    }
-
-    try {
-      await _tts.setLanguage('zh-CN');
-      await _tts.setPitch(1.0);
-      await _tts.setSpeechRate(0.5);
-      await _tts.speak(cleanZh);
-    } catch (_) {}
   }
 
   Future<File?> _getOrFetchYoudaoUsAudio(String text) async {

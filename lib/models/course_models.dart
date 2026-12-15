@@ -1,5 +1,33 @@
 import 'stage_models.dart';
 
+class KokoroVoiceOption {
+  final int sid;
+  final String code;
+  final String labelZh;
+  final String styleZh;
+
+  const KokoroVoiceOption({
+    required this.sid,
+    required this.code,
+    required this.labelZh,
+    required this.styleZh,
+  });
+
+  static const List<KokoroVoiceOption> all = [
+    KokoroVoiceOption(sid: 2, code: 'af_nicole', labelZh: 'Nicole · 轻柔女声', styleZh: '美音 · 轻声细语超温柔'),
+    KokoroVoiceOption(sid: 1, code: 'af_bella', labelZh: 'Bella · 甜美女声', styleZh: '美音 · 温暖亲切'),
+    KokoroVoiceOption(sid: 0, code: 'af', labelZh: 'AF · 自然女声', styleZh: '美音 · 标准柔和'),
+    KokoroVoiceOption(sid: 3, code: 'af_sarah', labelZh: 'Sarah · 干练女声', styleZh: '美音 · 清晰明快'),
+    KokoroVoiceOption(sid: 4, code: 'af_sky', labelZh: 'Sky · 清脆女声', styleZh: '美音 · 轻盈活泼'),
+    KokoroVoiceOption(sid: 5, code: 'am_adam', labelZh: 'Adam · 阳光男声', styleZh: '美音 · 自然日常'),
+    KokoroVoiceOption(sid: 6, code: 'am_michael', labelZh: 'Michael · 沉稳男声', styleZh: '美音 · 低沉磁性'),
+    KokoroVoiceOption(sid: 7, code: 'bf_emma', labelZh: 'Emma · 温柔英音女', styleZh: '英音 · 优雅舒缓'),
+    KokoroVoiceOption(sid: 8, code: 'bf_isabella', labelZh: 'Isabella · 知性英音女', styleZh: '英音 · 柔和耐听'),
+    KokoroVoiceOption(sid: 9, code: 'bm_george', labelZh: 'George · 绅士英音男', styleZh: '英音 · 温和礼貌'),
+    KokoroVoiceOption(sid: 10, code: 'bm_lewis', labelZh: 'Lewis · 清朗英音男', styleZh: '英音 · 斯文清晰'),
+  ];
+}
+
 class AiTutorProfile {
   final String id;
   final String name;
@@ -8,7 +36,6 @@ class AiTutorProfile {
   final String assetPath;
   final String gender; // 'female' | 'male' | 'child_female' | 'child_male'
   final int kokoroSid; // Speaker ID in Kokoro-82M 11-speaker pack (0..10)
-  final String edgeVoiceName; // Microsoft Edge Neural expressive voice ID
   final double voiceFormantRatio; // 1.0 = adult studio, ~1.12 = natural youthful child voice
   final double pitch;
   final double rateMultiplier;
@@ -23,7 +50,6 @@ class AiTutorProfile {
     required this.assetPath,
     required this.gender,
     required this.kokoroSid,
-    required this.edgeVoiceName,
     this.voiceFormantRatio = 1.0,
     required this.pitch,
     required this.rateMultiplier,
@@ -41,8 +67,7 @@ class AiTutorProfile {
       badgeZh: '零基础耐心慢速',
       assetPath: 'assets/images/tutors/tutor_emma.jpg',
       gender: 'female',
-      kokoroSid: 1, // af_bella (sweet warm American female)
-      edgeVoiceName: 'en-US-EmmaMultilingualNeural',
+      kokoroSid: 2, // af_nicole (gentle warm American female)
       pitch: 1.05,
       rateMultiplier: 0.94,
       greetingEn: "Hi there! Let's take it step by step today.",
@@ -56,7 +81,6 @@ class AiTutorProfile {
       assetPath: 'assets/images/tutors/tutor_jake.jpg',
       gender: 'male',
       kokoroSid: 5, // am_adam (sunny natural American male)
-      edgeVoiceName: 'en-US-AndrewMultilingualNeural',
       pitch: 0.86,
       rateMultiplier: 1.0,
       greetingEn: "Hey friend! Ready for some real everyday English?",
@@ -70,7 +94,6 @@ class AiTutorProfile {
       assetPath: 'assets/images/tutors/tutor_sophia.jpg',
       gender: 'female',
       kokoroSid: 3, // af_sarah (confident articulate female mentor)
-      edgeVoiceName: 'en-US-AvaMultilingualNeural',
       pitch: 0.97,
       rateMultiplier: 0.98,
       greetingEn: "Welcome! Let's make your English clear and confident.",
@@ -84,7 +107,6 @@ class AiTutorProfile {
       assetPath: 'assets/images/tutors/tutor_oliver.jpg',
       gender: 'male',
       kokoroSid: 6, // am_michael (rich calm gentleman male)
-      edgeVoiceName: 'en-US-BrianMultilingualNeural',
       pitch: 0.80,
       rateMultiplier: 0.95,
       greetingEn: "Good to see you! Shall we begin today's practice?",
@@ -98,7 +120,6 @@ class AiTutorProfile {
       assetPath: 'assets/images/tutors/tutor_lily.jpg',
       gender: 'child_female',
       kokoroSid: 4, // af_sky + child formant shift
-      edgeVoiceName: 'en-US-AnaNeural',
       voiceFormantRatio: 1.13,
       pitch: 1.28,
       rateMultiplier: 0.95,
@@ -113,7 +134,6 @@ class AiTutorProfile {
       assetPath: 'assets/images/tutors/tutor_leo.jpg',
       gender: 'child_male',
       kokoroSid: 10, // bm_lewis + youthful boy formant shift
-      edgeVoiceName: 'en-GB-RyanNeural',
       voiceFormantRatio: 1.12,
       pitch: 1.18,
       rateMultiplier: 0.97,
