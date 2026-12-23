@@ -10,12 +10,12 @@ import '../services/feedback_service.dart';
 import '../services/storage_service.dart';
 import '../services/voice_service.dart';
 import '../widgets/patterned_background.dart';
-import 'liulishuo_player_screen.dart';
+import 'lesson_player_screen.dart';
 import 'stage_player_screen.dart';
 
 /// V4.2 极简清爽整行可点主线学习页：
 /// 1. 每一天/每一课收拢为 1 张铺满全宽的整行关卡卡（绝不把单词和对话标题摊在表面提前剧透！）
-/// 2. 整行任何位置（包括右侧空白区域）点一下立刻进入多邻国式一页一题盲盒闯关
+/// 2. 整行任何位置（包括右侧空白区域）点一下立刻进入沉浸式一页一题盲盒闯关
 /// 3. 保留「＋ AI 追加本课巩固」按钮（在当前/已学关卡及课后总报告中随时可用）
 /// 4. 完整保留 180 天主线的 3/10/30 天螺旋交叉复习驿站 + 底部无限续写下一单元
 class LearnTab extends StatefulWidget {
@@ -135,10 +135,10 @@ class _LearnTabState extends State<LearnTab> {
     await Navigator.of(context).push(
       MaterialPageRoute(
         fullscreenDialog: true,
-        builder: (_) => LiulishuoPlayerScreen(
+        builder: (_) => LessonPlayerScreen(
           lesson: lesson,
           nextLesson: nextLesson,
-          kind: LiulishuoNodeKind.fullLesson,
+          kind: LessonNodeKind.fullLesson,
           extraWords: const [],
           extraDialogues: const [],
           nodeId: '${lesson.id}_words',
@@ -169,10 +169,10 @@ class _LearnTabState extends State<LearnTab> {
     await Navigator.of(context).push(
       MaterialPageRoute(
         fullscreenDialog: true,
-        builder: (_) => LiulishuoPlayerScreen(
+        builder: (_) => LessonPlayerScreen(
           lesson: lesson,
           nextLesson: _findLessonAfter(lesson),
-          kind: LiulishuoNodeKind.fullLesson,
+          kind: LessonNodeKind.fullLesson,
           extraWords: packWords,
           extraDialogues: [packDialogue],
           extraOnlyRound: true,

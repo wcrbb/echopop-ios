@@ -1,4 +1,4 @@
-name: Build iOS Unsigned IPA (开口说 EchoPop)
+name: Build iOS IPA & Android APK (开口说 EchoPop)
 
 on:
   push:
@@ -32,7 +32,7 @@ jobs:
       - name: Build Unsigned Release iOS App
         run: |
           set -o pipefail
-          if ! flutter build ios --release --no-codesign --build-name=4.8.1 --build-number=30 2>&1 | tee build.log; then
+          if ! flutter build ios --release --no-codesign --build-name=5.0.0 --build-number=31 2>&1 | tee build.log; then
             echo "### Flutter iOS 编译错误明细" >> $GITHUB_STEP_SUMMARY
             echo '```text' >> $GITHUB_STEP_SUMMARY
             grep -E "Error:|error:|fatal error:" build.log | head -n 50 >> $GITHUB_STEP_SUMMARY || tail -n 60 build.log >> $GITHUB_STEP_SUMMARY
@@ -40,28 +40,74 @@ jobs:
             exit 1
           fi
 
-      - name: Package Payload into 开口说-iOS-v4.8.1.ipa (适配万能签/全能签)
+      - name: Package Payload into 开口说-iOS-v5.0.0.ipa (适配万能签/全能签)
         run: |
           /usr/libexec/PlistBuddy -c "Print :CFBundleDisplayName" build/ios/iphoneos/Runner.app/Info.plist
           mkdir -p dist/Payload
           cp -R build/ios/iphoneos/Runner.app dist/Payload/
           cd dist
-          zip -qry "开口说-iOS-v4.8.1.ipa" Payload
-          ls -lh "开口说-iOS-v4.8.1.ipa"
+          zip -qry "开口说-iOS-v5.0.0.ipa" Payload
+          ls -lh "开口说-iOS-v5.0.0.ipa"
 
-      - name: Upload 开口说-iOS-v4.8.1.ipa to Actions Artifacts
+      - name: Upload 开口说-iOS-v5.0.0.ipa to Actions Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: echopop-ios-v4.8.1-ipa
-          path: dist/开口说-iOS-v4.8.1.ipa
+          name: echopop-ios-v5.0.0-ipa
+          path: dist/开口说-iOS-v5.0.0.ipa
           if-no-files-found: error
 
-      - name: Publish Direct Download IPA to GitHub Releases
+      - name: Publish iOS IPA to GitHub Releases
         uses: softprops/action-gh-release@v2
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         with:
-          tag_name: v4.8.1
-          name: "开口说 EchoPop V4.8.1 (iOS 未签名 IPA · 万能签直装)"
-          body: "iPhone / iPad 直接点击下方 `开口说-iOS-v4.8.1.ipa` 下载，导入万能签/全能签签名即可本地安装使用；V4.8.1 移除不稳定的 Edge 云端通道与新词英汉双语连播，回归纯本地离线发声，在设置页完整开放全部 11 位本地 Kokoro 真人英美音色（含隐藏轻柔女声 af_nicole 与 4 位英式音色）一键试听与自选，并保留 V4.8 升级版 6 步组句多轮问答实战！"
-          files: dist/开口说-iOS-v4.8.1.ipa
+          tag_name: v5.0.0
+          name: "开口说 EchoPop V5.0.0 (iOS IPA + Android APK 双端直装)"
+          body: "iPhone / iPad 下载 `开口说-iOS-v5.0.0.ipa`（万能签/全能签本地签名），安卓平板/手机下载 `开口说-Android-v5.0.0.apk` 直接安装。V5.0.0 里程碑升级：修复 11 天后对话重复 Bug 并全线扩容 180 天课本（每天 8 词 + 两段不重复对话）、上线 1-3-7-15-30 天个人记忆曲线（每日课前 8~10 词记忆唤醒 + 强化页记忆唤醒专场）、熟词极速流、AI 双模式加练（加量学新词 / 旧词新对话复盘），并实现全仓库 100% 原创命名与双端云端自动发布！"
+          files: dist/开口说-iOS-v5.0.0.ipa
+          overwrite_files: true
+
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Flutter Stable
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Install Flutter dependencies
+        run: |
+          flutter --version
+          flutter pub get
+
+      - name: Build Release Android APK
+        run: |
+          flutter build apk --release --build-name=5.0.0 --build-number=31
+          mkdir -p dist
+          cp build/app/outputs/flutter-apk/app-release.apk "dist/开口说-Android-v5.0.0.apk"
+          ls -lh "dist/开口说-Android-v5.0.0.apk"
+
+      - name: Upload 开口说-Android-v5.0.0.apk to Actions Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: echopop-android-v5.0.0-apk
+          path: dist/开口说-Android-v5.0.0.apk
+          if-no-files-found: error
+
+      - name: Publish Android APK to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        with:
+          tag_name: v5.0.0
+          name: "开口说 EchoPop V5.0.0 (iOS IPA + Android APK 双端直装)"
+          files: dist/开口说-Android-v5.0.0.apk
           overwrite_files: true

@@ -233,13 +233,13 @@ class DialogueScript {
       );
 }
 
-class FreeTalkUseTurn {
+class PracticeUseTurn {
   final String tutorEn;
   final String tutorZh;
   final String replyEn;
   final String replyZh;
 
-  const FreeTalkUseTurn({
+  const PracticeUseTurn({
     required this.tutorEn,
     required this.tutorZh,
     required this.replyEn,
@@ -253,7 +253,7 @@ class FreeTalkUseTurn {
         'replyZh': replyZh,
       };
 
-  factory FreeTalkUseTurn.fromJson(Map<String, dynamic> json) => FreeTalkUseTurn(
+  factory PracticeUseTurn.fromJson(Map<String, dynamic> json) => PracticeUseTurn(
         tutorEn: json['tutorEn'] as String? ?? '',
         tutorZh: json['tutorZh'] as String? ?? '',
         replyEn: json['replyEn'] as String? ?? '',
@@ -261,7 +261,7 @@ class FreeTalkUseTurn {
       );
 }
 
-class FreeTalkConcept {
+class PracticeConcept {
   final String situationPromptZh;
   final String targetWord;
   final String targetPosZh;
@@ -279,7 +279,7 @@ class FreeTalkConcept {
   final List<String> listenMeaningWrongsZh;
   final String useContextZh;
   final String useContextEn;
-  final List<FreeTalkUseTurn> useTurns;
+  final List<PracticeUseTurn> useTurns;
   // V4.8 Rich multi-sentence [学 -> 练(6步组句) -> 用(3~4轮多问法问答)] fields
   final String patternDisplay; // e.g. 'My name is ...'
   final String patternZh; // e.g. '我的名字叫...'
@@ -293,7 +293,7 @@ class FreeTalkConcept {
   final String chunkTargetZh; // e.g. '我的名字叫大卫。'
   final String completionPraiseZh;
 
-  const FreeTalkConcept({
+  const PracticeConcept({
     required this.situationPromptZh,
     required this.targetWord,
     required this.targetPosZh,
@@ -375,7 +375,7 @@ class FreeTalkConcept {
         'completionPraiseZh': completionPraiseZh,
       };
 
-  factory FreeTalkConcept.fromJson(Map<String, dynamic> json) => FreeTalkConcept(
+  factory PracticeConcept.fromJson(Map<String, dynamic> json) => PracticeConcept(
         situationPromptZh: json['situationPromptZh'] as String? ?? '',
         targetWord: json['targetWord'] as String? ?? '',
         targetPosZh: json['targetPosZh'] as String? ?? '',
@@ -399,7 +399,7 @@ class FreeTalkConcept {
         useContextZh: json['useContextZh'] as String? ?? '',
         useContextEn: json['useContextEn'] as String? ?? '',
         useTurns: (json['useTurns'] as List<dynamic>? ?? [])
-            .map((e) => FreeTalkUseTurn.fromJson(e as Map<String, dynamic>))
+            .map((e) => PracticeUseTurn.fromJson(e as Map<String, dynamic>))
             .toList(),
         patternDisplay: json['patternDisplay'] as String? ?? '',
         patternZh: json['patternZh'] as String? ?? '',
@@ -429,7 +429,7 @@ class CourseLesson {
   final List<StageWord> words;
   final List<PatternItem> patterns;
   final List<DialogueScript> dialogues;
-  final List<FreeTalkConcept> freeTalkConcepts;
+  final List<PracticeConcept> practiceConcepts;
 
   const CourseLesson({
     required this.id,
@@ -441,7 +441,7 @@ class CourseLesson {
     required this.words,
     required this.patterns,
     required this.dialogues,
-    this.freeTalkConcepts = const [],
+    this.practiceConcepts = const [],
   });
 
   Map<String, dynamic> toJson() => {
@@ -454,7 +454,7 @@ class CourseLesson {
         'words': words.map((e) => e.toJson()).toList(),
         'patterns': patterns.map((e) => e.toJson()).toList(),
         'dialogues': dialogues.map((e) => e.toJson()).toList(),
-        'freeTalkConcepts': freeTalkConcepts.map((e) => e.toJson()).toList(),
+        'practiceConcepts': practiceConcepts.map((e) => e.toJson()).toList(),
       };
 
   factory CourseLesson.fromJson(Map<String, dynamic> json) => CourseLesson(
@@ -473,8 +473,8 @@ class CourseLesson {
         dialogues: (json['dialogues'] as List<dynamic>? ?? [])
             .map((e) => DialogueScript.fromJson(e as Map<String, dynamic>))
             .toList(),
-        freeTalkConcepts: (json['freeTalkConcepts'] as List<dynamic>? ?? [])
-            .map((e) => FreeTalkConcept.fromJson(e as Map<String, dynamic>))
+        practiceConcepts: (json['practiceConcepts'] as List<dynamic>? ?? [])
+            .map((e) => PracticeConcept.fromJson(e as Map<String, dynamic>))
             .toList(),
       );
 }

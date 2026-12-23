@@ -187,13 +187,13 @@ class CourseCatalog {
   /// V4.8: Builds rich, freshly-composed [学 -> 练(6步组句) -> 用(3~4轮多问法问答)] concepts
   /// around today's learned words (4 words => 12~16 unique real-life Q&A turns!).
   /// Never just repeats the main lesson's verbatim dialogue — actively expands each word into new sentences!
-  static List<FreeTalkConcept> resolveFreeTalkConcepts(CourseLesson lesson) {
-    if (lesson.freeTalkConcepts.isNotEmpty &&
-        lesson.freeTalkConcepts.first.patternDisplay.isNotEmpty) {
-      return lesson.freeTalkConcepts;
+  static List<PracticeConcept> resolvePracticeConcepts(CourseLesson lesson) {
+    if (lesson.practiceConcepts.isNotEmpty &&
+        lesson.practiceConcepts.first.patternDisplay.isNotEmpty) {
+      return lesson.practiceConcepts;
     }
 
-    final concepts = <FreeTalkConcept>[];
+    final concepts = <PracticeConcept>[];
     final words = lesson.words.take(4).toList();
     const fallbackWrongs = ['I am from ...', 'See you later', 'Excuse me', 'Thank you'];
 
@@ -254,7 +254,7 @@ class CourseCatalog {
           ? w.distractors.first
           : fallbackWrongs[i % fallbackWrongs.length];
 
-      concepts.add(FreeTalkConcept(
+      concepts.add(PracticeConcept(
         situationPromptZh: '在「${lesson.title}」场景中，想表达“${w.zh}”可以用...',
         targetWord: cleanWord,
         targetPosZh: w.zh,
@@ -296,19 +296,19 @@ class CourseCatalog {
         useContextEn: 'Use "$cleanWord" naturally across multiple real-life questions...',
         completionPraiseZh: '非常棒！你已经能灵活运用“$cleanWord（${w.zh}）”进行多轮问答了，趁热打铁继续下一个！',
         useTurns: [
-          FreeTalkUseTurn(
+          PracticeUseTurn(
             tutorEn: 'Hey! In this situation, what would you say first?',
             tutorZh: '嗨！在这种场景下，你第一句会怎么说？',
             replyEn: baseSent,
             replyZh: baseZh,
           ),
-          FreeTalkUseTurn(
+          PracticeUseTurn(
             tutorEn: 'Nice! What if you want to bring up "$cleanWord" politely?',
             tutorZh: '不错！如果你想礼貌地提起“${w.zh}”呢？',
             replyEn: altSent,
             replyZh: altZh,
           ),
-          FreeTalkUseTurn(
+          PracticeUseTurn(
             tutorEn: 'Got it! And what do you need right now?',
             tutorZh: '明白！那你现在最需要什么？',
             replyEn: thirdSent,
@@ -322,8 +322,8 @@ class CourseCatalog {
 
   /// High-frequency core word expansion bank: turns single learned words into
   /// genuine multi-sentence patterns + 6-step drills + 3~4 varied real-life Q&A turns!
-  static const Map<String, FreeTalkConcept> _curatedWordExpansionBank = {
-    'hello': FreeTalkConcept(
+  static const Map<String, PracticeConcept> _curatedWordExpansionBank = {
+    'hello': PracticeConcept(
       situationPromptZh: '当聊到简单问好、见到新朋友或熟人想打招呼时，可以用...',
       targetWord: 'Hello',
       targetPosZh: '你好',
@@ -353,19 +353,19 @@ class CourseCatalog {
       useContextEn: 'When you meet a friend or colleague and want to say a warm hello...',
       completionPraiseZh: '非常棒！你已经熟练掌握了“打招呼问好”，趁热打铁，练下一个核心词！',
       useTurns: [
-        FreeTalkUseTurn(
+        PracticeUseTurn(
           tutorEn: 'Hi there!',
           tutorZh: '嗨，你好呀！',
           replyEn: 'Hello!',
           replyZh: '你好！',
         ),
-        FreeTalkUseTurn(
+        PracticeUseTurn(
           tutorEn: 'Good morning! How are you today?',
           tutorZh: '早上好！你今天怎么样？',
           replyEn: 'Hello, good morning. I am fine.',
           replyZh: '你好，早上好。我很好。',
         ),
-        FreeTalkUseTurn(
+        PracticeUseTurn(
           tutorEn: 'Hey, nice to see you again!',
           tutorZh: '嘿，很高兴再次见到你！',
           replyEn: 'Hello, nice to see you too.',
@@ -373,7 +373,7 @@ class CourseCatalog {
         ),
       ],
     ),
-    'hi': FreeTalkConcept(
+    'hi': PracticeConcept(
       situationPromptZh: '和同龄人或朋友轻松打招呼时，最自然的开场词是...',
       targetWord: 'Hi',
       targetPosZh: '嗨 / 你好',
@@ -403,19 +403,19 @@ class CourseCatalog {
       useContextEn: 'When you arrive somewhere new and greet people casually...',
       completionPraiseZh: '太赞了！你已经能用 Hi 轻松破冰，马上进入下一个词！',
       useTurns: [
-        FreeTalkUseTurn(
+        PracticeUseTurn(
           tutorEn: 'Hey! Are you new in this neighborhood?',
           tutorZh: '嘿！你是刚搬来这个社区的吗？',
           replyEn: 'Hi, I am new here.',
           replyZh: '嗨，我是新来的。',
         ),
-        FreeTalkUseTurn(
+        PracticeUseTurn(
           tutorEn: 'Welcome! I am your neighbor.',
           tutorZh: '欢迎！我是你的邻居。',
           replyEn: 'Hi, nice to meet you.',
           replyZh: '嗨，很高兴认识你。',
         ),
-        FreeTalkUseTurn(
+        PracticeUseTurn(
           tutorEn: 'Hey, are you free for coffee later?',
           tutorZh: '嘿，待会儿有空喝杯咖啡吗？',
           replyEn: 'Hi! Yes, sounds great.',
@@ -423,7 +423,7 @@ class CourseCatalog {
         ),
       ],
     ),
-    'i': FreeTalkConcept(
+    'i': PracticeConcept(
       situationPromptZh: '向别人介绍“我是……”或表达自己的状态时，主语要说...',
       targetWord: 'I am',
       targetPosZh: '我是……',
@@ -453,19 +453,19 @@ class CourseCatalog {
       useContextEn: 'Introduce yourself naturally using "I am"...',
       completionPraiseZh: '干得漂亮！“I am …”句型已经完全拿捏，继续下一关！',
       useTurns: [
-        FreeTalkUseTurn(
+        PracticeUseTurn(
           tutorEn: 'Hi! Are you ready to start today?',
           tutorZh: '嗨！今天准备好开始了吗？',
           replyEn: 'Yes, I am ready.',
           replyZh: '是的，我准备好了。',
         ),
-        FreeTalkUseTurn(
+        PracticeUseTurn(
           tutorEn: 'Awesome! How are you feeling right now?',
           tutorZh: '太棒了！你现在感觉怎么样？',
           replyEn: 'I am happy to be here.',
           replyZh: '我很高兴来到这里。',
         ),
-        FreeTalkUseTurn(
+        PracticeUseTurn(
           tutorEn: 'By the way, where are you from?',
           tutorZh: '顺便问一下，你来自哪里？',
           replyEn: 'I am from China.',
@@ -473,7 +473,7 @@ class CourseCatalog {
         ),
       ],
     ),
-    'am': FreeTalkConcept(
+    'am': PracticeConcept(
       situationPromptZh: '紧跟在 I 后面表示“我是……”时，be 动词要用...',
       targetWord: 'I am',
       targetPosZh: '我是……',
@@ -503,19 +503,19 @@ class CourseCatalog {
       useContextEn: 'Respond warmly to everyday greetings with "I am"...',
       completionPraiseZh: '非常棒！I am 的日常问答已经脱口而出了，继续下一个！',
       useTurns: [
-        FreeTalkUseTurn(
+        PracticeUseTurn(
           tutorEn: 'Hey! How are you today?',
           tutorZh: '嘿！你今天好吗？',
           replyEn: 'I am fine, thank you.',
           replyZh: '我很好，谢谢你。',
         ),
-        FreeTalkUseTurn(
+        PracticeUseTurn(
           tutorEn: 'Are you tired after work?',
           tutorZh: '下班后累不累？',
           replyEn: 'No, I am good.',
           replyZh: '不累，我还好。',
         ),
-        FreeTalkUseTurn(
+        PracticeUseTurn(
           tutorEn: 'Are you hungry right now?',
           tutorZh: '你现在饿了吗？',
           replyEn: 'Yes, I am a little hungry.',
@@ -523,7 +523,7 @@ class CourseCatalog {
         ),
       ],
     ),
-    'name': FreeTalkConcept(
+    'name': PracticeConcept(
       situationPromptZh: '当聊到简单问好时，如果想表达“我的名字叫...”可以用...',
       targetWord: 'My name is ...',
       targetPosZh: '我的名字叫...',
@@ -553,19 +553,19 @@ class CourseCatalog {
       useContextEn: 'When you meet new friends for the first time and need to introduce yourself...',
       completionPraiseZh: '非常棒！你已经学会了“介绍自己的名字”，趁热打铁，再练下一个！',
       useTurns: [
-        FreeTalkUseTurn(
+        PracticeUseTurn(
           tutorEn: 'Hello! What is your name?',
           tutorZh: '你好！你叫什么名字？',
           replyEn: 'My name is Tom.',
           replyZh: '我的名字叫汤姆。',
         ),
-        FreeTalkUseTurn(
+        PracticeUseTurn(
           tutorEn: 'Hi there! May I know your name?',
           tutorZh: '嗨！我可以知道你的名字吗？',
           replyEn: 'My name is Anna.',
           replyZh: '我的名字叫安娜。',
         ),
-        FreeTalkUseTurn(
+        PracticeUseTurn(
           tutorEn: 'Good morning. Who are you?',
           tutorZh: '早上好，请问你是哪位？',
           replyEn: 'My name is David.',
@@ -573,7 +573,7 @@ class CourseCatalog {
         ),
       ],
     ),
-    'from': FreeTalkConcept(
+    'from': PracticeConcept(
       situationPromptZh: '当你想告诉别人自己来自哪个国家或城市时，可以用...',
       targetWord: 'I am from ...',
       targetPosZh: '我来自...',
@@ -603,19 +603,19 @@ class CourseCatalog {
       useContextEn: 'When you meet someone new and exchange simple greetings while introducing your hometown...',
       completionPraiseZh: '非常棒！你已经学会了“介绍家乡和初次问候”，趁热打铁，再练下一个！',
       useTurns: [
-        FreeTalkUseTurn(
+        PracticeUseTurn(
           tutorEn: 'Hi! I am new here. Where are you from?',
           tutorZh: '嗨！我是新来的，你来自哪里？',
           replyEn: 'I am from China.',
           replyZh: '我来自中国。',
         ),
-        FreeTalkUseTurn(
+        PracticeUseTurn(
           tutorEn: 'Hello! Nice to meet you. Which city do you come from?',
           tutorZh: '你好！很高兴认识你。你来自哪个城市？',
           replyEn: 'I come from Beijing.',
           replyZh: '我来自北京。',
         ),
-        FreeTalkUseTurn(
+        PracticeUseTurn(
           tutorEn: 'Hey there! Your accent is interesting. Are you from the US?',
           tutorZh: '嘿！你的口音挺有意思的，你是美国人吗？',
           replyEn: 'No, I am from China.',
@@ -623,7 +623,7 @@ class CourseCatalog {
         ),
       ],
     ),
-    'nice': FreeTalkConcept(
+    'nice': PracticeConcept(
       situationPromptZh: '初次认识新朋友想表达“很高兴认识你”，最常用的开头是...',
       targetWord: 'Nice to meet you',
       targetPosZh: '很高兴认识你',
@@ -653,19 +653,19 @@ class CourseCatalog {
       useContextEn: 'When someone introduces themselves and you respond warmly...',
       completionPraiseZh: '太棒了！“Nice to meet you”已经非常自然了，继续下一关！',
       useTurns: [
-        FreeTalkUseTurn(
+        PracticeUseTurn(
           tutorEn: 'Hi! My name is Emma. Nice to meet you!',
           tutorZh: '嗨！我叫艾玛，很高兴认识你！',
           replyEn: 'Nice to meet you too.',
           replyZh: '我也很高兴认识你。',
         ),
-        FreeTalkUseTurn(
+        PracticeUseTurn(
           tutorEn: 'Hey, long time no see! How have you been?',
           tutorZh: '嘿，好久不见！你最近怎么样？',
           replyEn: 'Nice to see you again.',
           replyZh: '很高兴再次见到你。',
         ),
-        FreeTalkUseTurn(
+        PracticeUseTurn(
           tutorEn: 'It was really fun talking with you today!',
           tutorZh: '今天和你聊天真开心！',
           replyEn: 'Yes, nice talking to you.',
@@ -673,7 +673,7 @@ class CourseCatalog {
         ),
       ],
     ),
-    'thank': FreeTalkConcept(
+    'thank': PracticeConcept(
       situationPromptZh: '别人帮了你的忙或夸奖你时，表达感谢最常用...',
       targetWord: 'Thank you',
       targetPosZh: '谢谢你',
@@ -703,19 +703,19 @@ class CourseCatalog {
       useContextEn: 'Express sincere thanks in everyday moments...',
       completionPraiseZh: '非常棒！各种场景的致谢表达你已经掌握了，继续下一个！',
       useTurns: [
-        FreeTalkUseTurn(
+        PracticeUseTurn(
           tutorEn: 'Here is your menu. Let me know when you are ready.',
           tutorZh: '这是您的菜单，点好了叫我。',
           replyEn: 'Thank you very much.',
           replyZh: '非常感谢你。',
         ),
-        FreeTalkUseTurn(
+        PracticeUseTurn(
           tutorEn: 'I carried your bag upstairs for you.',
           tutorZh: '我帮你把包拎上楼了。',
           replyEn: 'Thank you for your help.',
           replyZh: '谢谢你的帮忙。',
         ),
-        FreeTalkUseTurn(
+        PracticeUseTurn(
           tutorEn: 'Your English sounds really good today!',
           tutorZh: '你今天的英语听起来真不错！',
           replyEn: 'Thank you, that is very kind.',
@@ -723,7 +723,7 @@ class CourseCatalog {
         ),
       ],
     ),
-    'sorry': FreeTalkConcept(
+    'sorry': PracticeConcept(
       situationPromptZh: '没听清对方说话或不小心碰到别人时，礼貌致歉要说...',
       targetWord: 'Sorry',
       targetPosZh: '对不起 / 不好意思',
@@ -753,19 +753,19 @@ class CourseCatalog {
       useContextEn: 'Apologize politely when you are late or missed what someone said...',
       completionPraiseZh: '非常棒！礼貌致歉和请人重复已经稳稳掌握，继续下一关！',
       useTurns: [
-        FreeTalkUseTurn(
+        PracticeUseTurn(
           tutorEn: 'Oh, we started five minutes ago.',
           tutorZh: '哦，我们五分钟前已经开始了。',
           replyEn: 'I am sorry, I am late.',
           replyZh: '对不起，我迟到了。',
         ),
-        FreeTalkUseTurn(
+        PracticeUseTurn(
           tutorEn: 'The meeting room is on the third floor near the stairs.',
           tutorZh: '会议室在三楼楼梯旁边。',
           replyEn: 'Sorry, could you say that again?',
           replyZh: '不好意思，能再说一遍吗？',
         ),
-        FreeTalkUseTurn(
+        PracticeUseTurn(
           tutorEn: 'Oops, I think you took my cup by mistake.',
           tutorZh: '哎呀，你好像拿错我的杯子了。',
           replyEn: 'Oh, I am so sorry!',
@@ -773,7 +773,7 @@ class CourseCatalog {
         ),
       ],
     ),
-    'please': FreeTalkConcept(
+    'please': PracticeConcept(
       situationPromptZh: '点餐、求助或请别人帮忙时，加上哪个词最礼貌地道？',
       targetWord: 'Please',
       targetPosZh: '请',
@@ -803,19 +803,19 @@ class CourseCatalog {
       useContextEn: 'Use "please" politely when ordering or asking for help...',
       completionPraiseZh: '太棒了！用 please 礼貌点单和求助已经很顺口啦！',
       useTurns: [
-        FreeTalkUseTurn(
+        PracticeUseTurn(
           tutorEn: 'Welcome! What would you like to drink?',
           tutorZh: '欢迎！请问您想喝点什么？',
           replyEn: 'Water, please.',
           replyZh: '请给我水。',
         ),
-        FreeTalkUseTurn(
+        PracticeUseTurn(
           tutorEn: 'Would you like a hot coffee or iced coffee?',
           tutorZh: '您想要热咖啡还是冰咖啡？',
           replyEn: 'Iced coffee, please.',
           replyZh: '请给我冰咖啡。',
         ),
-        FreeTalkUseTurn(
+        PracticeUseTurn(
           tutorEn: 'Do you want me to explain the rules quickly?',
           tutorZh: '需要我快速给你讲一下规则吗？',
           replyEn: 'Please speak slowly.',
@@ -906,32 +906,34 @@ class CourseCatalog {
             ),
         ];
 
+        final seenDlg1 =
+            dlg1Lines.map((e) => e.en.trim().toLowerCase()).toSet();
         final dlg2Lines = <DialogueLine>[];
         for (int i = 0; i < st.sentences.length; i++) {
           final s = st.sentences[i];
-          if (s.swapEn.isNotEmpty && s.swapEn != s.en) {
+          final swapClean = s.swapEn.trim();
+          if (swapClean.isNotEmpty && !seenDlg1.contains(swapClean.toLowerCase())) {
+            seenDlg1.add(swapClean.toLowerCase());
             dlg2Lines.add(DialogueLine(
               speaker: dlg2Lines.length.isEven ? 'A' : 'B',
               speakerName: dlg2Lines.length.isEven ? 'Jake' : 'You',
-              en: s.en,
-              zh: s.zh,
-            ));
-            dlg2Lines.add(DialogueLine(
-              speaker: dlg2Lines.length.isEven ? 'A' : 'B',
-              speakerName: dlg2Lines.length.isEven ? 'Jake' : 'You',
-              en: s.swapEn,
+              en: swapClean,
               zh: s.swapZh.isNotEmpty ? s.swapZh : s.zh,
             ));
           }
         }
         if (dlg2Lines.isEmpty && l.chunks.isNotEmpty) {
           for (int i = 0; i < l.chunks.length; i++) {
-            dlg2Lines.add(DialogueLine(
-              speaker: i.isEven ? 'A' : 'B',
-              speakerName: i.isEven ? 'Jake' : 'You',
-              en: l.chunks[i].exampleEn,
-              zh: l.chunks[i].exampleZh,
-            ));
+            final exClean = l.chunks[i].exampleEn.trim();
+            if (exClean.isNotEmpty && !seenDlg1.contains(exClean.toLowerCase())) {
+              seenDlg1.add(exClean.toLowerCase());
+              dlg2Lines.add(DialogueLine(
+                speaker: dlg2Lines.length.isEven ? 'A' : 'B',
+                speakerName: dlg2Lines.length.isEven ? 'Jake' : 'You',
+                en: exClean,
+                zh: l.chunks[i].exampleZh,
+              ));
+            }
           }
         }
 

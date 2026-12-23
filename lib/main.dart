@@ -6,7 +6,7 @@ import 'models/lesson.dart';
 import 'models/phrase_card.dart';
 import 'models/stage_models.dart';
 import 'screens/course_library_tab.dart';
-import 'screens/freetalk_tab.dart';
+import 'screens/practice_tab.dart';
 import 'screens/learn_tab.dart';
 import 'screens/reinforce_tab.dart';
 import 'screens/settings_screen.dart';
@@ -561,7 +561,7 @@ class _SpeakEasyAppState extends State<SpeakEasyApp>
                           await _reloadAll();
                         },
                       ),
-                      FreeTalkTab(
+                      PracticeTab(
                         activeBook: _activeBook,
                         activeLesson: _activePracticeLesson,
                         settings: _settings,

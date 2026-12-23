@@ -39,7 +39,7 @@ class _Task {
   });
 }
 
-/// Full-screen immersive Duolingo-style 7-step lesson player:
+/// Full-screen immersive Immersive 7-step lesson player:
 /// 1. 认新词 -> 2. 读新词 -> 3. 测新词 -> 4. 词变句 -> 5. 点选拼句+举一反三 -> 6. 看字说英文 -> 7. 错题回炉
 /// Also powers 「🏆 今日大通关」 (Boss) and 「📕 错题本重刷」!
 class StagePlayerScreen extends StatefulWidget {
@@ -855,7 +855,7 @@ class _StagePlayerScreenState extends State<StagePlayerScreen> {
         } else {
           final nextAttempts = _speakAttempts + 1;
           if (nextAttempts < _maxSpeakAttempts) {
-            // Duolingo-style gentle retry (Attempt 1 or 2 missed -> let user listen & try again!)
+            // Immersive gentle retry (Attempt 1 or 2 missed -> let user listen & try again!)
             FeedbackService.instance.tap();
             if (!mounted) return;
             setState(() {
@@ -1485,7 +1485,7 @@ class _StagePlayerScreenState extends State<StagePlayerScreen> {
                 padding: const EdgeInsets.all(22),
                 child: Column(
                   children: [
-                    // Duolingo-style top model audio bar: listen again anytime before speaking!
+                    // Immersive top model audio bar: listen again anytime before speaking!
                     Wrap(
                       alignment: WrapAlignment.center,
                       spacing: 10,

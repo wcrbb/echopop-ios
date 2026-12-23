@@ -10,7 +10,7 @@ import '../services/storage_service.dart';
 import '../services/voice_service.dart';
 import '../widgets/patterned_background.dart';
 
-enum LiulishuoNodeKind { fullLesson, words, patterns, dialogue, quiz }
+enum LessonNodeKind { fullLesson, words, patterns, dialogue, quiz }
 
 enum _CardType { wordLearn, wordSpell, listenPick, dialogueSpeak }
 
@@ -26,7 +26,8 @@ class _BlindCard {
   final String? partnerZh;
   final String? partnerSpeaker;
   final List<String> options; // For listenPick
-  final String sectionTag; // e.g. '新词认读', '字母拼写', '听音辨义', '情景对话'
+  final String sectionTag; // e.g. '🔥 课前记忆唤醒', '新词认读', '字母拼写', '听音辨义', '情景对话'
+  final bool isWarmupReview;
 
   const _BlindCard({
     required this.type,
@@ -41,20 +42,21 @@ class _BlindCard {
     this.partnerSpeaker,
     this.options = const [],
     required this.sectionTag,
+    this.isWarmupReview = false,
   });
 }
 
-/// V4.2 多邻国式「一页一题 · 盲盒自动翻页」整课沉浸闯关器：
+/// V4.2 沉浸式「一页一题 · 盲盒自动翻页」整课沉浸闯关器：
 /// - 屏幕永远只呈现当前 1 题，绝不提前摊开后续词句剧透或干扰专注度
 /// - 新词带「逐字母拆解（如 n · a · m · e · 共 4 个字母）」+ 真人原声 + 开口跟读
 /// - 每学 2~3 个新词自动穿插「🔤 字母拼写盲盒（点选字母块 ⇄ 键盘手打）」与「🎧 听音辨义」
 /// - 无缝滑入本课情景对话（句中任意单词录音前即可点击查中文+慢速单读，点卡片空白处即刻重听）
 /// - 读对/拼对达标后停留 0.75 秒展示绿灯反馈，自动丝滑翻入下一页（顶栏保留 ← 上一题 随时回看）
 /// - 整课全部完成后仅出 1 份「📊 今日总诊断评价报告」，支持薄弱项加练、AI 追加本课新词对话、一键直通下一课！
-class LiulishuoPlayerScreen extends StatefulWidget {
+class LessonPlayerScreen extends StatefulWidget {
   final CourseLesson lesson;
   final CourseLesson? nextLesson;
-  final LiulishuoNodeKind kind;
+  final LessonNodeKind kind;
   final DialogueScript? dialogue;
   final List<StageWord> extraWords;
   final List<DialogueScript> extraDialogues;
@@ -67,11 +69,11 @@ class LiulishuoPlayerScreen extends StatefulWidget {
   final VoidCallback onCompleted;
   final void Function(CourseLesson next)? onStartNextLesson;
 
-  const LiulishuoPlayerScreen({
+  const LessonPlayerScreen({
     super.key,
     required this.lesson,
     this.nextLesson,
-    this.kind = LiulishuoNodeKind.fullLesson,
+    this.kind = LessonNodeKind.fullLesson,
     this.dialogue,
     this.extraWords = const [],
     this.extraDialogues = const [],
@@ -86,10 +88,10 @@ class LiulishuoPlayerScreen extends StatefulWidget {
   });
 
   @override
-  State<LiulishuoPlayerScreen> createState() => _LiulishuoPlayerScreenState();
+  State<LessonPlayerScreen> createState() => _LessonPlayerScreenState();
 }
 
-class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
+class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
   static const int _maxSpeakTries = 3;
   final Random _rng = Random();
   final AiChatService _ai = AiChatService();
@@ -105,6 +107,7 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
   final Map<int, int> _triesUsed = {};
   final Map<int, int> _bestScorePerCard = {};
   final Set<int> _passedCards = {};
+  final Set<String> _fastMasteredWords = {};
   final List<WeakPointItem> _weakPoints = [];
 
   bool _isRecording = false;
@@ -112,6 +115,7 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
   String? _errorMsg;
   bool _showReport = false;
   bool _appendingAi = false;
+  bool _appendingOldReview = false;
 
   // Spelling card interactive state
   bool _spellUseKeyboard = false;
@@ -126,7 +130,7 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
   String? _listenPicked;
   bool? _listenOk;
 
-  // Dialogue inline tapped-word capsule state (Duolingo-style tap word -> speak immediately!)
+  // Dialogue inline tapped-word capsule state (Immersive tap word -> speak immediately!)
   String? _tappedWordClean;
   String? _tappedWordPhonetic;
   String? _tappedWordZh;
@@ -180,13 +184,40 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
     final deck = <_BlindCard>[];
 
     // If explicitly launched as a single dialogue only
-    if (widget.kind == LiulishuoNodeKind.dialogue && widget.dialogue != null) {
+    if (widget.kind == LessonNodeKind.dialogue && widget.dialogue != null) {
       _appendDialogueCards(deck, widget.dialogue!, mainTutor, partnerTutor);
       return deck;
     }
 
-    // 1. Interleave New Word Learn -> Letter Spelling -> Listen Pick in mini-batches of 3!
+    // 0. V5.0 Pre-Lesson Anti-Forgetting Warmup (8~10 due/weak previously learned words!)
     final validWords = wordsInput.where((w) => w.word.trim().isNotEmpty).toList();
+    if (!widget.extraOnlyRound && widget.kind == LessonNodeKind.fullLesson) {
+      final todayLower =
+          validWords.map((w) => w.word.trim().toLowerCase()).toSet();
+      final dueWarmups = widget.storage.getDueMemoryCards(
+        limit: 10,
+        excludeWordsLower: todayLower,
+        fillWithLowestLevel: true,
+      );
+      for (int wi = 0; wi < dueWarmups.length; wi++) {
+        final mem = dueWarmups[wi];
+        final canSpell = _cleanAlphaForSpell(mem.word).length >= 2;
+        final useSpell = canSpell && wi.isOdd;
+        deck.add(_BlindCard(
+          type: useSpell ? _CardType.wordSpell : _CardType.wordLearn,
+          en: mem.word,
+          zh: mem.zh,
+          phonetic: mem.phonetic,
+          speakerName: mainTutor.name,
+          tutor: mainTutor,
+          isSentence: mem.word.contains(' '),
+          sectionTag: '🔥 课前记忆唤醒 (${wi + 1}/${dueWarmups.length})',
+          isWarmupReview: true,
+        ));
+      }
+    }
+
+    // 1. Interleave New Word Learn -> Letter Spelling -> Listen Pick in mini-batches of 3!
     final allZhPool = validWords.map((w) => w.zh).toSet().toList();
     const fallbackZh = ['n. 时间', 'n. 朋友', 'v. 帮忙', 'adj. 开心的', 'n. 地方'];
 
@@ -250,7 +281,7 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
     }
 
     // 2. Seamlessly flow into Lesson Dialogues (Dialogue 1, Dialogue 2, and any AI-appended Dialogues!)
-    if (widget.kind == LiulishuoNodeKind.fullLesson) {
+    if (widget.kind == LessonNodeKind.fullLesson) {
       for (final dlg in dialoguesInput) {
         _appendDialogueCards(deck, dlg, mainTutor, partnerTutor);
       }
@@ -343,9 +374,16 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
 
   void _goNextCard() {
     FeedbackService.instance.innerTap();
-    if (_idx + 1 < _cards.length) {
+    int next = _idx + 1;
+    // Fast-flow: skip redundant easy listenPick quiz for words already aced (>=85 on 1st try)!
+    while (next < _cards.length &&
+        _cards[next].type == _CardType.listenPick &&
+        _fastMasteredWords.contains(_cards[next].en.trim().toLowerCase())) {
+      next++;
+    }
+    if (next < _cards.length) {
       setState(() {
-        _idx++;
+        _idx = next;
         _prepareCardState(_idx, autoSpeak: true);
       });
     } else {
@@ -354,13 +392,18 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
   }
 
   Future<void> _finishWholeLessonToReport() async {
-    final learnedWords = [
-      ...widget.lesson.words.map((w) => w.word),
-      ...widget.extraWords.map((w) => w.word),
+    final learnedStageWords = [
+      ...widget.lesson.words,
+      ...widget.extraWords,
     ];
+    final learnedWords = learnedStageWords.map((w) => w.word).toList();
     await widget.storage.markNodeCompleted(
       '${widget.lesson.id}_words',
       words: learnedWords,
+    );
+    await widget.storage.registerLearnedWordsToMemory(
+      words: learnedStageWords,
+      lessonDay: widget.lesson.legacyDay,
     );
     final allDlgs = [
       ...widget.lesson.dialogues,
@@ -445,6 +488,19 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
         if (passed) {
           FeedbackService.instance.correct();
           _passedCards.add(_idx);
+          if (card.isWarmupReview) {
+            await widget.storage.recordMemoryReviewResult(
+              word: card.en,
+              remembered: used == 1,
+              zh: card.zh,
+              phonetic: card.phonetic,
+              lessonDay: widget.lesson.legacyDay,
+            );
+          } else if (card.type == _CardType.wordLearn &&
+              used == 1 &&
+              res.scorePercent >= 85) {
+            _fastMasteredWords.add(card.en.trim().toLowerCase());
+          }
           // If user struggled on earlier try (40..68), record to 🟢 待巩固 for smooth later polish!
           if (prevBest >= 40 && prevBest < widget.settings.speakingPassThreshold) {
             await widget.storage.addConsolidation(
@@ -464,6 +520,15 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
           // 3 tries used: 40..68 -> 🟢 待巩固 (minor imperfection), <40 -> 🟠 错题本 (real mistake)!
           FeedbackService.instance.wrong();
           _passedCards.add(_idx);
+          if (card.isWarmupReview) {
+            await widget.storage.recordMemoryReviewResult(
+              word: card.en,
+              remembered: false,
+              zh: card.zh,
+              phonetic: card.phonetic,
+              lessonDay: widget.lesson.legacyDay,
+            );
+          }
           if (bestScore >= 40) {
             _addWeakPoint(card, '有轻微瑕疵（最高 $bestScore分），已加入「🟢 待巩固」');
             await widget.storage.addConsolidation(
@@ -507,7 +572,7 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
     }
   }
 
-  /// Duolingo-style instant single-word pronunciation + lightweight inline capsule (zero modal interruption!)
+  /// Immersive instant single-word pronunciation + lightweight inline capsule (zero modal interruption!)
   void _onTapDialogueWord(
     String rawWord,
     String tokenKey,
@@ -721,9 +786,27 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
         FeedbackService.instance.correct();
         widget.voice.speak(card.en, slow: false, tutor: card.tutor);
         _passedCards.add(_idx);
+        if (card.isWarmupReview) {
+          widget.storage.recordMemoryReviewResult(
+            word: card.en,
+            remembered: !_spellHintUsed,
+            zh: card.zh,
+            phonetic: card.phonetic,
+            lessonDay: widget.lesson.legacyDay,
+          );
+        }
         setState(() => _spellOk = true);
       } else {
         FeedbackService.instance.wrong();
+        if (card.isWarmupReview) {
+          widget.storage.recordMemoryReviewResult(
+            word: card.en,
+            remembered: false,
+            zh: card.zh,
+            phonetic: card.phonetic,
+            lessonDay: widget.lesson.legacyDay,
+          );
+        }
         _addWeakPoint(card, '字母拼写曾误拼为 "$built"');
         widget.storage.addMistake(
           lessonDay: widget.lesson.legacyDay,
@@ -760,21 +843,49 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
 
   // ---- AI Append Extra Consolidation Right From End-of-Day Report! ----
 
-  Future<void> _appendAiAndPracticeNow() async {
-    if (_appendingAi) return;
+  Future<void> _appendAiAndPracticeNow({bool oldWordsOnly = false}) async {
+    if (_appendingAi || _appendingOldReview) return;
     FeedbackService.instance.select();
-    setState(() => _appendingAi = true);
+    setState(() {
+      if (oldWordsOnly) {
+        _appendingOldReview = true;
+      } else {
+        _appendingAi = true;
+      }
+    });
     try {
       final existingExtraDlgs =
           widget.storage.getExtraDialoguesForLesson(widget.lesson.id);
       final nextIdx =
           widget.lesson.dialogues.length + existingExtraDlgs.length + 1;
-      final gen = await _ai.generateExtraLessonDialogue(
-        settings: widget.settings,
-        lesson: widget.lesson,
-        nextDialogueIndex: nextIdx,
-        learnedWords: widget.storage.getLearnedWords(),
-      );
+      final weakCards = widget.storage.getWeakestMemoryWords(limit: 10);
+
+      final ({List<StageWord> words, DialogueScript dialogue}) gen;
+      if (oldWordsOnly) {
+        final oldStageWords = weakCards
+            .map((m) => StageWord(
+                  word: m.word,
+                  phonetic: m.phonetic,
+                  zh: m.zh,
+                ))
+            .toList();
+        gen = await _ai.generateOldWordsReviewDialogue(
+          settings: widget.settings,
+          oldWords: oldStageWords.isNotEmpty
+              ? oldStageWords
+              : widget.lesson.words.take(8).toList(),
+          nextDialogueIndex: nextIdx,
+        );
+      } else {
+        gen = await _ai.generateExtraLessonDialogue(
+          settings: widget.settings,
+          lesson: widget.lesson,
+          nextDialogueIndex: nextIdx,
+          learnedWords: widget.storage.getLearnedWords(),
+          weakOldWords: weakCards.take(5).map((e) => e.word).toList(),
+        );
+      }
+
       await widget.storage.saveExtraPackForLesson(
         lessonId: widget.lesson.id,
         words: gen.words,
@@ -785,12 +896,14 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
       if (!mounted) return;
       setState(() {
         _appendingAi = false;
+        _appendingOldReview = false;
         _showReport = false;
         _inWeaknessDrill = false;
         _results.clear();
         _recordings.clear();
         _triesUsed.clear();
         _passedCards.clear();
+        _fastMasteredWords.clear();
         _weakPoints.clear();
         _cards = _buildBlindBoxDeck(
           wordsInput: gen.words,
@@ -801,7 +914,10 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
       });
     } catch (e) {
       if (!mounted) return;
-      setState(() => _appendingAi = false);
+      setState(() {
+        _appendingAi = false;
+        _appendingOldReview = false;
+      });
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
     }
   }
@@ -965,7 +1081,7 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
                   ),
                 ),
 
-                // 🚀 Duolingo-Style Rocket Progress Bar (Only current progress — zero spoiler!)
+                // 🚀 Immersive Rocket Progress Bar (Only current progress — zero spoiler!)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 2, 20, 10),
                   child: Row(
@@ -1908,7 +2024,7 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
                     }),
                   ),
 
-                // Lightweight Duolingo-style inline capsule for the tapped word
+                // Lightweight Immersive inline capsule for the tapped word
                 if (_tappedWordClean != null) ...[
                   const SizedBox(height: 12),
                   Container(
@@ -2357,11 +2473,13 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
                   const SizedBox(height: 10),
                 ],
 
-                // AI Append Extra Words & Dialogue for THIS chapter!
+                // AI Mode 1: Append 8 NEW themed words + weave in weakest old words!
                 SizedBox(
                   height: 48,
                   child: FilledButton.tonalIcon(
-                    onPressed: _appendingAi ? null : _appendAiAndPracticeNow,
+                    onPressed: (_appendingAi || _appendingOldReview)
+                        ? null
+                        : () => _appendAiAndPracticeNow(oldWordsOnly: false),
                     icon: _appendingAi
                         ? const SizedBox(
                             width: 18,
@@ -2371,8 +2489,32 @@ class _LiulishuoPlayerScreenState extends State<LiulishuoPlayerScreen> {
                         : const Icon(Icons.auto_awesome_rounded),
                     label: Text(
                       _appendingAi
-                          ? 'AI 正在追加本课新词与新对话...'
-                          : '✨ AI 追加本课新词与新对话，继续巩固',
+                          ? 'AI 正在生成 +8 新词与新对话...'
+                          : '🚀 AI 加量学新词（+8 新词 + 织入易忘旧词对话）',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+
+                // AI Mode 2: Zero new words — compose fresh everyday dialogue from weakest OLD words!
+                SizedBox(
+                  height: 48,
+                  child: OutlinedButton.icon(
+                    onPressed: (_appendingAi || _appendingOldReview)
+                        ? null
+                        : () => _appendAiAndPracticeNow(oldWordsOnly: true),
+                    icon: _appendingOldReview
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.history_edu_rounded, size: 20),
+                    label: Text(
+                      _appendingOldReview
+                          ? 'AI 正在用易忘旧词编排全新对话...'
+                          : '🔄 AI 旧词全新对话复盘（0 新词，专练易忘旧词）',
                       style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
                   ),

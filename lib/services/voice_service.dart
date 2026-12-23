@@ -35,7 +35,7 @@ class PronunciationResult {
   });
 }
 
-/// V3.4 Duolingo-Grade Voice & Tablet Microphone Engine:
+/// V3.4 Studio-Grade Voice & Tablet Microphone Engine:
 /// 1) Tablet Far-Field Mic Pipeline:
 ///    - Android dedicated `voiceRecognition` audio source (no consonant-eating call noise gate)
 ///    - Lossless 16kHz 16-bit mono WAV recording + 240ms tail buffer so endings are never clipped
@@ -878,7 +878,7 @@ class VoiceService {
     return (decoded['text'] as String? ?? '').trim();
   }
 
-  // ---- Duolingo-Grade Phonetic Skeleton & Accent-Tolerant Pronunciation Scoring ----
+  // ---- Studio-Grade Phonetic Skeleton & Accent-Tolerant Pronunciation Scoring ----
 
   static const Map<String, String> _contractions = {
     "i'm": 'i am',
@@ -1097,8 +1097,8 @@ class VoiceService {
       return true;
     }
 
-    // Duolingo relaxed mode: coarse articulatory skeleton match (accent-friendly!)
-    if (tolerance == 'duolingo') {
+    // Friendly relaxed mode: coarse articulatory skeleton match (accent-friendly!)
+    if (tolerance == 'Friendly') {
       final cTarget = _phoneticSkeleton(target, coarse: true);
       final cRec = _phoneticSkeleton(recognized, coarse: true);
       if (cTarget.length >= 2 && cTarget == cRec) return true;

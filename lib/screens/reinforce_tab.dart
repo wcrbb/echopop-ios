@@ -5,6 +5,7 @@ import '../data/course_catalog.dart';
 import '../models/app_settings.dart';
 import '../models/course_models.dart';
 import '../models/lesson.dart';
+import '../models/memory_card.dart';
 import '../models/phrase_card.dart';
 import '../models/stage_models.dart';
 import '../services/dictionary_service.dart';
@@ -15,7 +16,7 @@ import '../widgets/patterned_background.dart';
 import 'review_tab.dart';
 import 'stage_player_screen.dart';
 
-/// 流利说同款「⚡ 强化」中心：
+/// 开口说原创「⚡ 强化」中心：
 /// 上半区：马卡龙四宫格（🟢待巩固 | 🔵词汇本 | 🟠错题本 | 🟣闪卡手册）
 /// 下半区：三大趣味特训玩法：
 ///   1) 🃏 中英 6 卡配对消消乐（左英文发声 -> 右找中文配对消除）
@@ -245,6 +246,24 @@ class _ReinforceTabState extends State<ReinforceTab> {
     return result;
   }
 
+  void _openMemoryWakeup() {
+    FeedbackService.instance.select();
+    Navigator.of(context)
+        .push(
+          MaterialPageRoute(
+            builder: (_) => _MemoryWakeupScreen(
+              storage: widget.storage,
+              voice: widget.voice,
+              settings: widget.settings,
+              onDataChanged: widget.onDataChanged,
+            ),
+          ),
+        )
+        .then((_) {
+          if (mounted) setState(() {});
+        });
+  }
+
   void _openDueConsolidation() {
     FeedbackService.instance.select();
     Navigator.of(context).push(
@@ -374,6 +393,9 @@ class _ReinforceTabState extends State<ReinforceTab> {
         consolidations.where((c) => !c.isMastered).length;
     final allWords = _collectAllBookWords();
     final masteredFlash = widget.storage.getMasteredFlashcards().length;
+    final allMem = widget.storage.getMemoryCards();
+    final dueMemCount = allMem.where((c) => c.isDue).length;
+    final masteredMemCount = allMem.where((c) => c.isMastered).length;
 
     return PatternedBackground(
       patternId: widget.settings.backgroundPattern,
@@ -430,9 +452,74 @@ class _ReinforceTabState extends State<ReinforceTab> {
                 ),
               ),
             ),
+            const SizedBox(height: 12),
+
+            // V5.0 Prominent Anti-Forgetting SRS Memory Wakeup Banner!
+            InkWell(
+              borderRadius: BorderRadius.circular(20),
+              onTap: _openMemoryWakeup,
+              child: Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [Color(0xFF1E9E54), Color(0xFF38C985)],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 48,
+                      height: 48,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.22),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: const Text('🧠', style: TextStyle(fontSize: 24)),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            dueMemCount > 0
+                                ? '记忆唤醒专场 · $dueMemCount 个旧词待复习'
+                                : '记忆唤醒专场 · 抗遗忘复习库',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            allMem.isEmpty
+                                ? '完成主线课程后，系统会自动按 1-3-7-15-30 天记忆曲线安排复习'
+                                : '已收录 ${allMem.length} 词（已牢记 $masteredMemCount 词）· 记得秒过升级，忘了明天强化',
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.92),
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Icon(
+                      Icons.arrow_forward_ios_rounded,
+                      color: Colors.white,
+                      size: 16,
+                    ),
+                  ],
+                ),
+              ),
+            ),
             const SizedBox(height: 16),
 
-            // 流利说截图8同款：马卡龙四宫格 Bento Grid!
+            // 开口说精选：马卡龙四宫格 Bento Grid!
             GridView.count(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
@@ -2229,6 +2316,353 @@ class _ConsolidationArchiveScreenState
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// V5.0 Interactive SRS Memory Wake-Up Screen (1-3-7-15-30 day spaced repetition)
+class _MemoryWakeupScreen extends StatefulWidget {
+  final StorageService storage;
+  final VoiceService voice;
+  final AppSettings settings;
+  final VoidCallback onDataChanged;
+
+  const _MemoryWakeupScreen({
+    required this.storage,
+    required this.voice,
+    required this.settings,
+    required this.onDataChanged,
+  });
+
+  @override
+  State<_MemoryWakeupScreen> createState() => _MemoryWakeupScreenState();
+}
+
+class _MemoryWakeupScreenState extends State<_MemoryWakeupScreen> {
+  late List<MemoryWordCard> _queue;
+  int _idx = 0;
+  bool _revealed = false;
+  int _rememberedCount = 0;
+  int _forgotCount = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadQueue();
+  }
+
+  void _loadQueue() {
+    _queue = widget.storage.getDueMemoryCards(
+      limit: 15,
+      fillWithLowestLevel: true,
+    );
+    _idx = 0;
+    _revealed = false;
+  }
+
+  Future<void> _answer(bool remembered) async {
+    if (_idx >= _queue.length) return;
+    final card = _queue[_idx];
+    if (remembered) {
+      FeedbackService.instance.correct();
+      _rememberedCount++;
+    } else {
+      FeedbackService.instance.wrong();
+      _forgotCount++;
+    }
+    await widget.storage.recordMemoryReviewResult(
+      word: card.word,
+      remembered: remembered,
+      zh: card.zh,
+      phonetic: card.phonetic,
+      lessonDay: card.lessonDay,
+    );
+    widget.onDataChanged();
+    if (!mounted) return;
+    setState(() {
+      _idx++;
+      _revealed = false;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final done = _queue.isEmpty || _idx >= _queue.length;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('🧠 记忆唤醒专场'),
+        actions: [
+          if (!done)
+            Padding(
+              padding: const EdgeInsets.only(right: 16),
+              child: Center(
+                child: Text(
+                  '${_idx + 1}/${_queue.length}',
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+              ),
+            ),
+        ],
+      ),
+      body: PatternedBackground(
+        patternId: widget.settings.backgroundPattern,
+        child: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: done
+                  ? Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const Text('🎉', style: TextStyle(fontSize: 56)),
+                          const SizedBox(height: 12),
+                          Text(
+                            _queue.isEmpty
+                                ? '目前还没有已学旧词，先去主线学一课吧！'
+                                : '本轮记忆唤醒完成！',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                          if (_queue.isNotEmpty) ...[
+                            const SizedBox(height: 8),
+                            Text(
+                              '✅ 稳稳记得 $_rememberedCount 词（已升级拉长间隔）\n🔴 需再强化 $_forgotCount 词（明天优先重现）',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 14.5,
+                                color: cs.onSurfaceVariant,
+                                height: 1.5,
+                              ),
+                            ),
+                            const SizedBox(height: 22),
+                            FilledButton.icon(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: const Color(0xFF28C76F),
+                              ),
+                              onPressed: () {
+                                FeedbackService.instance.innerTap();
+                                setState(() {
+                                  _rememberedCount = 0;
+                                  _forgotCount = 0;
+                                  _loadQueue();
+                                });
+                              },
+                              icon: const Icon(Icons.refresh_rounded),
+                              label: const Text('再刷下一批旧词'),
+                            ),
+                          ],
+                        ],
+                      ),
+                    )
+                  : Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Column(
+                        children: [
+                          const Spacer(),
+                          InkWell(
+                            borderRadius: BorderRadius.circular(24),
+                            onTap: () {
+                              FeedbackService.instance.innerTap();
+                              widget.voice.speak(
+                                _queue[_idx].word,
+                                slow: !_revealed,
+                              );
+                              if (!_revealed) {
+                                setState(() => _revealed = true);
+                              }
+                            },
+                            child: Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.fromLTRB(24, 32, 24, 28),
+                              decoration: BoxDecoration(
+                                color: cs.surfaceContainerLowest,
+                                borderRadius: BorderRadius.circular(24),
+                                border: Border.all(
+                                  color: cs.outlineVariant.withValues(alpha: 0.7),
+                                ),
+                              ),
+                              child: Column(
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 4,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFF28C76F)
+                                          .withValues(alpha: 0.14),
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    child: Text(
+                                      'Day ${_queue[_idx].lessonDay} · ${_queue[_idx].levelBadgeZh}',
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold,
+                                        color: Color(0xFF1E9E54),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 22),
+                                  Text(
+                                    _queue[_idx].zh,
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                      fontSize: 24,
+                                      fontWeight: FontWeight.w900,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 18),
+                                  if (_revealed) ...[
+                                    Text(
+                                      _queue[_idx].word,
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(
+                                        fontSize: 34,
+                                        fontWeight: FontWeight.w900,
+                                        color: Color(0xFF1E9E54),
+                                      ),
+                                    ),
+                                    if (_queue[_idx].phonetic.isNotEmpty) ...[
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        _queue[_idx].phonetic,
+                                        style: TextStyle(
+                                          fontSize: 15,
+                                          color: cs.onSurfaceVariant,
+                                        ),
+                                      ),
+                                    ],
+                                    const SizedBox(height: 10),
+                                    Text(
+                                      '点卡片重听慢读 🔊',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: cs.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ] else ...[
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 18,
+                                        vertical: 10,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: cs.primaryContainer
+                                            .withValues(alpha: 0.5),
+                                        borderRadius: BorderRadius.circular(14),
+                                      ),
+                                      child: const Text(
+                                        '先在脑海里想出英文并读出来，再点卡片核对 👀',
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ),
+                          const Spacer(),
+                          if (!_revealed)
+                            SizedBox(
+                              width: double.infinity,
+                              height: 52,
+                              child: FilledButton.icon(
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: const Color(0xFF28C76F),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(18),
+                                  ),
+                                ),
+                                onPressed: () {
+                                  FeedbackService.instance.innerTap();
+                                  widget.voice.speak(_queue[_idx].word);
+                                  setState(() => _revealed = true);
+                                },
+                                icon: const Icon(Icons.visibility_rounded),
+                                label: const Text(
+                                  '查看英文并听原声',
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                            )
+                          else
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: SizedBox(
+                                    height: 52,
+                                    child: OutlinedButton.icon(
+                                      style: OutlinedButton.styleFrom(
+                                        foregroundColor: Colors.deepOrange,
+                                        side: const BorderSide(
+                                          color: Colors.deepOrange,
+                                        ),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(18),
+                                        ),
+                                      ),
+                                      onPressed: () => _answer(false),
+                                      icon: const Icon(Icons.replay_rounded),
+                                      label: const Text(
+                                        '忘了 · 明天再练',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: SizedBox(
+                                    height: 52,
+                                    child: FilledButton.icon(
+                                      style: FilledButton.styleFrom(
+                                        backgroundColor:
+                                            const Color(0xFF28C76F),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(18),
+                                        ),
+                                      ),
+                                      onPressed: () => _answer(true),
+                                      icon: const Icon(
+                                        Icons.check_circle_rounded,
+                                      ),
+                                      label: const Text(
+                                        '记得 · 升级间隔',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          const SizedBox(height: 10),
+                        ],
+                      ),
+                    ),
+            ),
+          ),
+        ),
       ),
     );
   }

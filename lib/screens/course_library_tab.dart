@@ -111,7 +111,7 @@ class _CourseLibraryTabState extends State<CourseLibraryTab> {
     }
   }
 
-  /// 流利说截图6同款：教材详情预览页（显示学习目标 + 1 基本词汇 / 2 对话1 / 3 对话2 + 底部绿色大按钮切换主线）
+  /// 开口说截图6同款：教材详情预览页（显示学习目标 + 1 基本词汇 / 2 对话1 / 3 对话2 + 底部绿色大按钮切换主线）
   void _showBookPreviewSheet(CourseBook book) {
     FeedbackService.instance.select();
     final completedNodes = widget.storage.getCompletedNodes();
@@ -299,7 +299,7 @@ class _CourseLibraryTabState extends State<CourseLibraryTab> {
         constraints: const BoxConstraints(maxWidth: 920),
         child: Column(
           children: [
-            // 流利说同款顶部四栏切换
+            // 开口说原创顶部四栏切换
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
               child: Row(

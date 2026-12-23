@@ -11,7 +11,7 @@ class AppSettings {
   final String activeBookId;
   final String activeTutorId;
   final String difficultyMode; // easy, hard
-  final String speakingTolerance; // 'duolingo' | 'standard' | 'strict'
+  final String speakingTolerance; // 'Friendly' | 'standard' | 'strict'
   final String ttsMode; // 'unified_us' | 'youdao_us'
   final int preferredKokoroSid; // -1 = follow tutor default, 0..10 = locked native Kokoro voice
   final double defaultSpeechRate;
@@ -41,7 +41,7 @@ class AppSettings {
     this.activeBookId = 'roadmap_180',
     this.activeTutorId = 'emma',
     this.difficultyMode = 'easy',
-    this.speakingTolerance = 'duolingo',
+    this.speakingTolerance = 'Friendly',
     this.ttsMode = 'unified_us',
     this.preferredKokoroSid = -1,
     this.defaultSpeechRate = 0.46,
@@ -67,7 +67,7 @@ class AppSettings {
         return 82;
       case 'standard':
         return 68;
-      case 'duolingo':
+      case 'Friendly':
       default:
         return 48;
     }
@@ -181,7 +181,7 @@ class AppSettings {
           : (json['activeBookId'] as String? ?? 'roadmap_180'),
       activeTutorId: json['activeTutorId'] as String? ?? 'emma',
       difficultyMode: json['difficultyMode'] as String? ?? 'easy',
-      speakingTolerance: json['speakingTolerance'] as String? ?? 'duolingo',
+      speakingTolerance: json['speakingTolerance'] as String? ?? 'Friendly',
       ttsMode: json['ttsMode'] as String? ?? 'unified_us',
       preferredKokoroSid: json['preferredKokoroSid'] as int? ?? -1,
       defaultSpeechRate: (json['defaultSpeechRate'] as num?)?.toDouble() ?? 0.46,

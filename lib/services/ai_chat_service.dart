@@ -143,7 +143,7 @@ Output ONLY valid JSON (no markdown fences):
         {
           'role': 'system',
           'content':
-              'You are an expert Duolingo-style English curriculum designer. Output strictly valid JSON only.'
+              'You are an expert Immersive English curriculum designer. Output strictly valid JSON only.'
         },
         {'role': 'user', 'content': prompt},
       ],
@@ -287,7 +287,7 @@ Include 4 key words from the pool in "words" and 4 brand-new cross-combined sent
     return content.trim();
   }
 
-  /// V4.0: Generates an entire structured CourseBook (Units -> Lessons -> Words + Patterns + Dialogues + FreeTalk)
+  /// V4.0: Generates an entire structured CourseBook (Units -> Lessons -> Words + Patterns + Dialogues + 实战演练)
   /// for ANY user-requested topic, industry, or job role!
   Future<CourseBook> generateCustomCourseBook({
     required AppSettings settings,
@@ -383,13 +383,14 @@ Include 2 progressive units, each with 2 rich lessons (4 lessons total). Every l
     return CourseBook.fromJson(map);
   }
 
-  /// V4.0: Appends 4 brand-new consolidation words + 1 brand-new realistic 2-person dialogue to an existing CourseLesson!
+  /// V5.0 Mode 1: Appends 8 brand-new themed words + weaves in weakest old words into a fresh dialogue!
   Future<({List<StageWord> words, DialogueScript dialogue})>
       generateExtraLessonDialogue({
     required AppSettings settings,
     required CourseLesson lesson,
     required int nextDialogueIndex,
     required Set<String> learnedWords,
+    List<String> weakOldWords = const [],
   }) async {
     if (!settings.hasApiKey) {
       throw Exception('请先在右上角设置中填入 DeepSeek API Key，即可无限追加巩固词汇与新对话！');
@@ -397,10 +398,14 @@ Include 2 progressive units, each with 2 rich lessons (4 lessons total). Every l
 
     final existingWords = lesson.words.map((w) => w.word).join(', ');
     final known = learnedWords.take(60).join(', ');
+    final weakHint = weakOldWords.isNotEmpty
+        ? 'Weak old words the learner is forgetting (PLEASE weave 3-4 of these naturally into the dialogue!): ${weakOldWords.join(', ')}'
+        : '';
     final prompt = '''
-Create an extra consolidation pack (6 NEW practical words + Dialogue #$nextDialogueIndex) for lesson "${lesson.title}" (${lesson.subtitleEn}, Level: ${settings.level}).
+Create an extra consolidation pack (8 NEW practical words + Dialogue #$nextDialogueIndex) for lesson "${lesson.title}" (${lesson.subtitleEn}, Level: ${settings.level}).
 Words already in this lesson (can reuse in dialogue, do NOT repeat in "words"): $existingWords
 Previously learned words: $known
+$weakHint
 
 Output ONLY valid JSON:
 {
@@ -408,7 +413,7 @@ Output ONLY valid JSON:
     {"word": "...", "phonetic": "/.../", "zh": "...", "distractors": ["...", "...", "..."]}
   ],
   "dialogue": {
-    "title": "对话 $nextDialogueIndex · AI 拓展巩固",
+    "title": "对话 $nextDialogueIndex · AI 加量新词",
     "subtitleEn": "Dialogue $nextDialogueIndex",
     "lines": [
       {"speaker": "A", "speakerName": "Alex", "en": "...", "zh": "..."},
@@ -418,7 +423,7 @@ Output ONLY valid JSON:
     ]
   }
 }
-Ensure almost every new word in the dialogue is taught in "words" first!
+Provide exactly 8 practical new words in "words" and ensure new words in the dialogue are taught in "words" first!
 ''';
 
     final content = await _callLlm(
@@ -442,6 +447,64 @@ Ensure almost every new word in the dialogue is taught in "words" first!
       (map['dialogue'] as Map<String, dynamic>? ?? {}),
     );
     return (words: words, dialogue: dialogue);
+  }
+
+  /// V5.0 Mode 2: Zero new words! Uses 8~10 weakest/forgotten OLD words to compose
+  /// a brand-new real-life dialogue so the learner actively revives old vocabulary!
+  Future<({List<StageWord> words, DialogueScript dialogue})>
+      generateOldWordsReviewDialogue({
+    required AppSettings settings,
+    required List<StageWord> oldWords,
+    required int nextDialogueIndex,
+  }) async {
+    if (!settings.hasApiKey) {
+      throw Exception('请先在右上角设置中填入 DeepSeek API Key，即可生成旧词新对话复盘！');
+    }
+    if (oldWords.isEmpty) {
+      throw Exception('还没有已学旧词可供复盘，请先完成至少 1 课学习！');
+    }
+
+    final wordList = oldWords.map((w) => '${w.word} (${w.zh})').join(', ');
+    final prompt = '''
+The learner wants to review ONLY these previously learned words (ZERO new difficult words!):
+$wordList
+
+Create a brand-new, natural 6-line everyday conversation (Level: ${settings.level}) that actively reuses as many of these old words as possible in a fresh everyday context!
+Output ONLY valid JSON:
+{
+  "dialogue": {
+    "title": "旧词新用 · AI 情景复盘",
+    "subtitleEn": "Old Words Review Dialogue",
+    "lines": [
+      {"speaker": "A", "speakerName": "Emma", "en": "...", "zh": "..."},
+      {"speaker": "B", "speakerName": "You", "en": "...", "zh": "..."},
+      {"speaker": "A", "speakerName": "Emma", "en": "...", "zh": "..."},
+      {"speaker": "B", "speakerName": "You", "en": "...", "zh": "..."},
+      {"speaker": "A", "speakerName": "Emma", "en": "...", "zh": "..."},
+      {"speaker": "B", "speakerName": "You", "en": "...", "zh": "..."}
+    ]
+  }
+}
+''';
+
+    final content = await _callLlm(
+      settings: settings,
+      messages: [
+        {
+          'role': 'system',
+          'content':
+              'You are an English speaking curriculum designer. Output strictly valid JSON only.'
+        },
+        {'role': 'user', 'content': prompt},
+      ],
+      timeoutSeconds: 60,
+    );
+
+    final map = _extractJsonObject(content);
+    final dialogue = DialogueScript.fromJson(
+      (map['dialogue'] as Map<String, dynamic>? ?? {}),
+    );
+    return (words: oldWords, dialogue: dialogue);
   }
 
   /// V4.1: Generates the NEXT progressive Unit (3 new snowball lessons) for ANY system or custom textbook
@@ -536,7 +599,7 @@ Include 3 complete lessons in "lessons".
 
   /// V4.8: Generates a brand-new multi-word [学 -> 练(6步组句) -> 用(3~4轮问答)] practice pack
   /// strictly built around today's learned words (NOT repeating the main lesson's lines!).
-  Future<List<FreeTalkConcept>> generateFreeTalkDrillPack({
+  Future<List<PracticeConcept>> generatePracticeDrillPack({
     required AppSettings settings,
     required CourseLesson lesson,
   }) async {
@@ -603,7 +666,7 @@ Output ONLY raw JSON: {"concepts": [ ... ]}
     final raw = (map['concepts'] as List<dynamic>? ?? []);
     final list = raw
         .whereType<Map<String, dynamic>>()
-        .map(FreeTalkConcept.fromJson)
+        .map(PracticeConcept.fromJson)
         .where((c) => c.targetWord.isNotEmpty && c.useTurns.isNotEmpty)
         .toList();
     if (list.isEmpty) {

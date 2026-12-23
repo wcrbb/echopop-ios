@@ -6,7 +6,7 @@ import '../models/app_settings.dart';
 /// - External UI Click (independent toggle): ② 现代 App 极轻点击 (ui_tick.wav) on dedicated player
 /// - Start Recording: gentle crystalline iPhone-style soft "ding~" (rec_soft_ding.wav)
 /// - Stop Recording: quiet light haptic only
-/// - Single Pass (Alternating!): 🎹 温暖拇指琴「叮咚」 ⇄ 🎶 流利说「竖琴上行琶音」
+/// - Single Pass (Alternating!): 🎹 温暖拇指琴「叮咚」 ⇄ 🎶 清亮「竖琴上行琶音」
 /// - Error / Retry: 🪵 温和木琴双降「咚咚」
 /// - Lesson Complete: 🎉 欢快木琴四连跳
 class FeedbackService {
@@ -129,7 +129,7 @@ class FeedbackService {
     }
   }
 
-  /// ✅ Single pass cue: alternates between 🎹 温暖拇指琴「叮咚」 and 🎶 流利说「竖琴上行琶音」!
+  /// ✅ Single pass cue: alternates between 🎹 温暖拇指琴「叮咚」 and 🎶 清亮「竖琴上行琶音」!
   void correct({bool forceHaptic = false, bool forceSound = false}) {
     if (_enableInternalHaptics || forceHaptic) {
       HapticFeedback.mediumImpact();

@@ -16,7 +16,7 @@ import '../services/voice_service.dart';
 /// - 顶部 [学] [练] [用] 进度胶囊灯 + 右上角「开口 X次」激励角标
 /// - 补全句子支持「👆 点选词块 ⇄ ⌨️ 键盘手打拼写」双模式切换
 /// - 每节实战完成必出「📊 实战评价报告 + 🎯 围绕薄弱点强化加练」
-class FreeTalkTab extends StatefulWidget {
+class PracticeTab extends StatefulWidget {
   final CourseBook activeBook;
   final CourseLesson? activeLesson;
   final AppSettings settings;
@@ -26,7 +26,7 @@ class FreeTalkTab extends StatefulWidget {
   final void Function(CourseLesson lesson) onSelectLesson;
   final VoidCallback onDataChanged;
 
-  const FreeTalkTab({
+  const PracticeTab({
     super.key,
     required this.activeBook,
     required this.activeLesson,
@@ -39,10 +39,10 @@ class FreeTalkTab extends StatefulWidget {
   });
 
   @override
-  State<FreeTalkTab> createState() => _FreeTalkTabState();
+  State<PracticeTab> createState() => _PracticeTabState();
 }
 
-class _FreeTalkTabState extends State<FreeTalkTab> {
+class _PracticeTabState extends State<PracticeTab> {
   static const int _maxTries = 3;
   final AiChatService _ai = AiChatService();
   final Random _rng = Random();
@@ -52,7 +52,7 @@ class _FreeTalkTabState extends State<FreeTalkTab> {
   bool _isFreeChatMode = false; // false = [学·练·用] 引导实战, true = 自由脱稿畅聊
 
   // Guided [学 -> 练 -> 用] state
-  late List<FreeTalkConcept> _concepts;
+  late List<PracticeConcept> _concepts;
   int _conceptIdx = 0;
   int _phase = 0; // 0 = 学, 1 = 练, 2 = 用, 3 = 评价报告
   int _speakCounter = 0;
@@ -116,7 +116,7 @@ class _FreeTalkTabState extends State<FreeTalkTab> {
   }
 
   @override
-  void didUpdateWidget(covariant FreeTalkTab oldWidget) {
+  void didUpdateWidget(covariant PracticeTab oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.activeLesson?.id != widget.activeLesson?.id ||
         oldWidget.activeBook.id != widget.activeBook.id) {
@@ -134,7 +134,7 @@ class _FreeTalkTabState extends State<FreeTalkTab> {
   }
 
   void _loadLessonConcepts() {
-    _concepts = CourseCatalog.resolveFreeTalkConcepts(_lesson);
+    _concepts = CourseCatalog.resolvePracticeConcepts(_lesson);
     _conceptIdx = 0;
     _phase = 0;
     _weakPoints.clear();
@@ -216,7 +216,7 @@ class _FreeTalkTabState extends State<FreeTalkTab> {
     FeedbackService.instance.select();
     setState(() => _generatingAiPack = true);
     try {
-      final fresh = await _ai.generateFreeTalkDrillPack(
+      final fresh = await _ai.generatePracticeDrillPack(
         settings: widget.settings,
         lesson: _lesson,
       );
@@ -654,7 +654,7 @@ class _FreeTalkTabState extends State<FreeTalkTab> {
 
   @override
   Widget build(BuildContext context) {
-    // FreeTalk signature warm sage-green studio backdrop (#8BA38A -> #A3B8A2)
+    // 实战演练 signature warm sage-green studio backdrop (#8BA38A -> #A3B8A2)
     return Container(
       decoration: const BoxDecoration(
         gradient: LinearGradient(
@@ -1008,7 +1008,7 @@ class _FreeTalkTabState extends State<FreeTalkTab> {
     );
   }
 
-  // ---- PHASE 0: [学] (FreeTalk Screenshots 15, 16, 17, 27) ----
+  // ---- PHASE 0: [学] (实战演练 Screenshots 15, 16, 17, 27) ----
 
   Widget _buildLearnPhase() {
     final c = _concepts[_conceptIdx];
@@ -1350,7 +1350,7 @@ class _FreeTalkTabState extends State<FreeTalkTab> {
     );
   }
 
-  void _checkLearnSpelling(FreeTalkConcept c) {
+  void _checkLearnSpelling(PracticeConcept c) {
     final typed = _spellCtrl.text.trim();
     if (typed.isEmpty) return;
     if (typed.toLowerCase() == c.fillBlankAnswer.toLowerCase()) {
@@ -2072,7 +2072,7 @@ class _FreeTalkTabState extends State<FreeTalkTab> {
     );
   }
 
-  // ---- PHASE 2: [用] (Contextual Guided Dialogue — FreeTalk Screenshots 24-26) ----
+  // ---- PHASE 2: [用] (Contextual Guided Dialogue — 实战演练 Screenshots 24-26) ----
 
   Widget _buildUsePhase() {
     final c = _concepts[_conceptIdx];
@@ -2167,7 +2167,7 @@ class _FreeTalkTabState extends State<FreeTalkTab> {
     );
   }
 
-  Widget _buildUseTurnPair(FreeTalkConcept c, int idx) {
+  Widget _buildUseTurnPair(PracticeConcept c, int idx) {
     final turn = c.useTurns[idx];
     final done = _passedUseTurns.contains(idx);
     final isCurrent = idx == _useTurnIdx && !done;
@@ -2406,7 +2406,7 @@ class _FreeTalkTabState extends State<FreeTalkTab> {
     );
   }
 
-  Future<void> _advanceAfterUseTurn(FreeTalkConcept c, int idx) async {
+  Future<void> _advanceAfterUseTurn(PracticeConcept c, int idx) async {
     _passedUseTurns.add(idx);
     _speakTries = 0;
     if (idx + 1 < c.useTurns.length) {
@@ -2433,7 +2433,7 @@ class _FreeTalkTabState extends State<FreeTalkTab> {
     } else {
       // Completed entire [学 -> 练 -> 用] loop!
       await widget.storage.markNodeCompleted(
-        '${_lesson.id}_freetalk',
+        '${_lesson.id}_实战演练',
         words: _lesson.words.map((w) => w.word),
       );
       widget.onDataChanged();
@@ -2443,7 +2443,7 @@ class _FreeTalkTabState extends State<FreeTalkTab> {
     }
   }
 
-  // ---- PHASE 3: Post-FreeTalk Evaluation Report + Weakness Reinforcement ----
+  // ---- PHASE 3: Post-实战演练 Evaluation Report + Weakness Reinforcement ----
 
   Widget _buildSessionReportPhase() {
     if (_inWeakReinforce && _weakPoints.isNotEmpty) {

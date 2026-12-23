@@ -753,12 +753,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
               const Text('🎯 口语判分与 AI 英语档位',
                   style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
               const SizedBox(height: 10),
-              const Text('🎤 口语跟读宽松度（多邻国模式）',
+              const Text('🎤 口语跟读宽松度（友好模式）',
                   style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
               const SizedBox(height: 6),
               SegmentedButton<String>(
                 segments: const [
-                  ButtonSegment(value: 'duolingo', label: Text('🌱 多邻国宽松')),
+                  ButtonSegment(value: 'Friendly', label: Text('🌱 宽松友好')),
                   ButtonSegment(value: 'standard', label: Text('⚖️ 标准')),
                   ButtonSegment(value: 'strict', label: Text('🔥 严苛纠音')),
                 ],
@@ -768,7 +768,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               const SizedBox(height: 6),
               Text(
-                '💡 默认「多邻国宽松」按英语发音骨架判分，包容口音，每题给 3 次机会不卡关。',
+                '💡 默认「宽松友好」按英语发音骨架判分，包容口音，每题给 3 次机会不卡关。',
                 style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
               ),
               const SizedBox(height: 10),

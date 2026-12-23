@@ -6,6 +6,7 @@ import '../models/app_settings.dart';
 import '../models/chat_message.dart';
 import '../models/course_models.dart';
 import '../models/lesson.dart';
+import '../models/memory_card.dart';
 import '../models/phrase_card.dart';
 import '../models/stage_models.dart';
 
@@ -32,6 +33,7 @@ class StorageService {
   static const _keyRecentBooksV4 = 'recent_books_v4';
   static const _keyFlashcardMasteredV4 = 'flashcard_mastered_v4';
   static const _keyAppendedUnitsPrefix = 'appended_units_v41_';
+  static const _keyMemoryCardsV5 = 'memory_cards_srs_v5';
 
   SharedPreferences? _prefs;
   Map<int, LessonStage> _curatedStages = {};
@@ -40,8 +42,8 @@ class StorageService {
     _prefs ??= await SharedPreferences.getInstance();
     await _loadCuratedStages180();
 
-    // Refresh Stage 1 from audited stages_180.json (keeps appended Stage 2+ intact!)
-    if ((_prefs?.getInt(_keyStageDictVer) ?? 0) < 3) {
+    // Refresh Stage 1 from expanded 180-day stages_180.json (keeps appended Stage 2+ intact!)
+    if ((_prefs?.getInt(_keyStageDictVer) ?? 0) < 4) {
       for (final k in (_prefs?.getKeys() ?? <String>{}).toList()) {
         if (k.startsWith(_keyStagesPrefix)) {
           final day = int.tryParse(k.replaceFirst(_keyStagesPrefix, ''));
@@ -69,8 +71,9 @@ class StorageService {
           }
         }
       }
-      await _prefs?.setInt(_keyStageDictVer, 3);
+      await _prefs?.setInt(_keyStageDictVer, 4);
     }
+    await _seedMemoryCardsFromExistingProgress();
 
     // Seed persistent learned words from any previously completed stages on first upgrade
     if (_prefs?.getStringList(_keyLearnedWords) == null) {
@@ -542,6 +545,193 @@ class StorageService {
     await appendExtraDialogueForLesson(lessonId, dialogue);
   }
 
+  // ---- V5.0 Spaced-Repetition (SRS) Memory Curve Engine ----
+
+  List<MemoryWordCard> getMemoryCards() {
+    final raw = _prefs?.getString(_keyMemoryCardsV5);
+    if (raw == null || raw.isEmpty) return [];
+    try {
+      final list = jsonDecode(raw) as List<dynamic>;
+      return list
+          .whereType<Map<String, dynamic>>()
+          .map(MemoryWordCard.fromJson)
+          .where((c) => c.word.trim().isNotEmpty)
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> saveMemoryCards(List<MemoryWordCard> cards) async {
+    await _prefs?.setString(
+      _keyMemoryCardsV5,
+      jsonEncode(cards.map((e) => e.toJson()).toList()),
+    );
+  }
+
+  Future<void> _seedMemoryCardsFromExistingProgress() async {
+    final existing = getMemoryCards();
+    final byLower = {for (final c in existing) c.word.toLowerCase(): c};
+    final learned = getLearnedWords();
+    if (learned.isEmpty) return;
+
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    bool changed = false;
+
+    for (final entry in _curatedStages.entries) {
+      final day = entry.key;
+      for (final sw in entry.value.words) {
+        final lw = sw.word.trim().toLowerCase();
+        if (lw.isEmpty || !learned.contains(lw) || byLower.containsKey(lw)) {
+          continue;
+        }
+        byLower[lw] = MemoryWordCard(
+          word: sw.word.trim(),
+          zh: sw.zh,
+          phonetic: sw.phonetic,
+          lessonDay: day,
+          level: 0,
+          nextReviewMs: nowMs,
+          lastReviewedMs: nowMs - const Duration(days: 2).inMilliseconds,
+        );
+        changed = true;
+      }
+    }
+    if (changed) {
+      await saveMemoryCards(byLower.values.toList());
+    }
+  }
+
+  Future<void> registerLearnedWordsToMemory({
+    required List<StageWord> words,
+    required int lessonDay,
+  }) async {
+    if (words.isEmpty) return;
+    final list = getMemoryCards();
+    final byLower = {for (final c in list) c.word.toLowerCase(): c};
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final next1d = nowMs + const Duration(days: 1).inMilliseconds;
+    bool changed = false;
+
+    for (final sw in words) {
+      final clean = sw.word.trim();
+      final lw = clean.toLowerCase();
+      if (clean.isEmpty) continue;
+      if (!byLower.containsKey(lw)) {
+        byLower[lw] = MemoryWordCard(
+          word: clean,
+          zh: sw.zh,
+          phonetic: sw.phonetic,
+          lessonDay: lessonDay,
+          level: 1,
+          nextReviewMs: next1d,
+          lastReviewedMs: nowMs,
+        );
+        changed = true;
+      }
+    }
+    if (changed) {
+      await saveMemoryCards(byLower.values.toList());
+    }
+  }
+
+  Future<void> recordMemoryReviewResult({
+    required String word,
+    required bool remembered,
+    String? zh,
+    String? phonetic,
+    int lessonDay = 1,
+  }) async {
+    final clean = word.trim();
+    if (clean.isEmpty) return;
+    final lw = clean.toLowerCase();
+    final list = getMemoryCards();
+    final byLower = {for (final c in list) c.word.toLowerCase(): c};
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final cur = byLower[lw];
+
+    if (remembered) {
+      final nextLevel = ((cur?.level ?? 0) + 1).clamp(1, 5);
+      final waitDays = MemoryWordCard.intervalDaysByLevel[nextLevel];
+      byLower[lw] = MemoryWordCard(
+        word: cur?.word ?? clean,
+        zh: (zh != null && zh.isNotEmpty) ? zh : (cur?.zh ?? ''),
+        phonetic: (phonetic != null && phonetic.isNotEmpty)
+            ? phonetic
+            : (cur?.phonetic ?? ''),
+        lessonDay: cur?.lessonDay ?? lessonDay,
+        level: nextLevel,
+        nextReviewMs: nowMs + Duration(days: waitDays).inMilliseconds,
+        lastReviewedMs: nowMs,
+        reviewCount: (cur?.reviewCount ?? 0) + 1,
+        lapses: cur?.lapses ?? 0,
+      );
+    } else {
+      byLower[lw] = MemoryWordCard(
+        word: cur?.word ?? clean,
+        zh: (zh != null && zh.isNotEmpty) ? zh : (cur?.zh ?? ''),
+        phonetic: (phonetic != null && phonetic.isNotEmpty)
+            ? phonetic
+            : (cur?.phonetic ?? ''),
+        lessonDay: cur?.lessonDay ?? lessonDay,
+        level: 0,
+        nextReviewMs: nowMs + const Duration(hours: 12).inMilliseconds,
+        lastReviewedMs: nowMs,
+        reviewCount: (cur?.reviewCount ?? 0) + 1,
+        lapses: (cur?.lapses ?? 0) + 1,
+      );
+    }
+    await saveMemoryCards(byLower.values.toList());
+  }
+
+  List<MemoryWordCard> getDueMemoryCards({
+    int limit = 10,
+    Set<String> excludeWordsLower = const {},
+    bool fillWithLowestLevel = true,
+  }) {
+    final all = getMemoryCards()
+        .where((c) =>
+            c.zh.trim().isNotEmpty &&
+            !excludeWordsLower.contains(c.word.toLowerCase()))
+        .toList();
+    if (all.isEmpty) return [];
+
+    final due = all.where((c) => c.isDue).toList()
+      ..sort((a, b) {
+        final lv = a.level.compareTo(b.level);
+        if (lv != 0) return lv;
+        return a.nextReviewMs.compareTo(b.nextReviewMs);
+      });
+
+    if (due.length >= limit || !fillWithLowestLevel) {
+      return due.take(limit).toList();
+    }
+
+    final taken = due.map((e) => e.word.toLowerCase()).toSet();
+    final rest = all
+        .where((c) => !taken.contains(c.word.toLowerCase()) && !c.isMastered)
+        .toList()
+      ..sort((a, b) {
+        final lv = a.level.compareTo(b.level);
+        if (lv != 0) return lv;
+        return a.nextReviewMs.compareTo(b.nextReviewMs);
+      });
+
+    return [...due, ...rest].take(limit).toList();
+  }
+
+  List<MemoryWordCard> getWeakestMemoryWords({int limit = 10}) {
+    final all = getMemoryCards().where((c) => c.zh.trim().isNotEmpty).toList()
+      ..sort((a, b) {
+        final lv = a.level.compareTo(b.level);
+        if (lv != 0) return lv;
+        final lp = b.lapses.compareTo(a.lapses);
+        if (lp != 0) return lp;
+        return a.nextReviewMs.compareTo(b.nextReviewMs);
+      });
+    return all.take(limit).toList();
+  }
+
   // ---- Custom Lessons ----
 
   List<Lesson> getCustomLessons() {
@@ -944,6 +1134,22 @@ class StorageService {
       await saveMistakes(map.values.toList());
     }
 
+    if (remote['memoryCardsV5'] is List) {
+      final localMem = getMemoryCards();
+      final byWord = {for (final c in localMem) c.word.toLowerCase(): c};
+      for (final raw in (remote['memoryCardsV5'] as List)) {
+        if (raw is Map<String, dynamic>) {
+          final rem = MemoryWordCard.fromJson(raw);
+          final k = rem.word.toLowerCase();
+          final cur = byWord[k];
+          if (cur == null || rem.lastReviewedMs > cur.lastReviewedMs) {
+            byWord[k] = rem;
+          }
+        }
+      }
+      await saveMemoryCards(byWord.values.toList());
+    }
+
     if (remote['phraseCards'] is List) {
       final localCards = getPhraseCards();
       final byEn = {
@@ -991,6 +1197,7 @@ class StorageService {
       'customBooksV4': getCustomCourseBooks().map((e) => e.toJson()).toList(),
       'flashcardMastered': getMasteredFlashcards().toList(),
       'mistakes': getMistakes().map((e) => e.toJson()).toList(),
+      'memoryCardsV5': getMemoryCards().map((e) => e.toJson()).toList(),
       'phraseCards': getPhraseCards().map((e) => e.toJson()).toList(),
       'customLessons': _prefs?.getString(_keyCustomLessons),
       'stages': stagesMap,

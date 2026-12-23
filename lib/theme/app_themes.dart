@@ -37,7 +37,7 @@ class AppThemes {
   static const List<AppThemeSpec> all = [
     AppThemeSpec(
       id: 'duo',
-      name: '活力多邻绿',
+      name: '活力翠绿',
       seedColor: Color(0xFF58CC02),
       brightness: Brightness.light,
       dotColor: Color(0xFF58CC02),
