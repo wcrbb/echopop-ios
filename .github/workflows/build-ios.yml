@@ -4,15 +4,47 @@ on:
   push:
     branches: [ main, master ]
   workflow_dispatch:
+  schedule:
+    # 03:00 & 05:00 Beijing Time (UTC 19:00 & 21:00) — auto-retry iOS ONLY if IPA is missing!
+    - cron: '0 19 * * *'
+    - cron: '0 21 * * *'
 
 permissions:
   contents: write
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  RELEASE_TAG: v5.0.0
+  IPA_NAME: 开口说-iOS-v5.0.0.ipa
+  APK_NAME: 开口说-Android-v5.0.0.apk
 
 jobs:
+  check-ipa-needed:
+    runs-on: ubuntu-latest
+    outputs:
+      should_build_ipa: ${{ steps.check.outputs.should_build_ipa }}
+    steps:
+      - name: Check if iOS IPA already exists on Release
+        id: check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ "${{ github.event_name }}" != "schedule" ]; then
+            echo "should_build_ipa=true" >> $GITHUB_OUTPUT
+            exit 0
+          fi
+          ASSETS=$(gh release view "$RELEASE_TAG" --repo "${{ github.repository }}" --json assets --jq '.assets[].name' 2>/dev/null || true)
+          if echo "$ASSETS" | grep -qi '\.ipa$'; then
+            echo "IPA already published for $RELEASE_TAG — skipping scheduled retry."
+            echo "should_build_ipa=false" >> $GITHUB_OUTPUT
+          else
+            echo "IPA missing on $RELEASE_TAG — triggering automatic retry!"
+            echo "should_build_ipa=true" >> $GITHUB_OUTPUT
+          fi
+
   build-ipa:
+    needs: check-ipa-needed
+    if: needs.check-ipa-needed.outputs.should_build_ipa == 'true'
     runs-on: macos-latest
     steps:
       - name: Checkout repository
@@ -40,16 +72,16 @@ jobs:
             exit 1
           fi
 
-      - name: Package Payload into 开口说-iOS-v5.0.0.ipa (适配万能签/全能签)
+      - name: Package Payload into IPA (适配万能签/全能签)
         run: |
           /usr/libexec/PlistBuddy -c "Print :CFBundleDisplayName" build/ios/iphoneos/Runner.app/Info.plist
           mkdir -p dist/Payload
           cp -R build/ios/iphoneos/Runner.app dist/Payload/
           cd dist
-          zip -qry "开口说-iOS-v5.0.0.ipa" Payload
-          ls -lh "开口说-iOS-v5.0.0.ipa"
+          zip -qry "$IPA_NAME" Payload
+          ls -lh "$IPA_NAME"
 
-      - name: Upload 开口说-iOS-v5.0.0.ipa to Actions Artifacts
+      - name: Upload IPA to Actions Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: echopop-ios-v5.0.0-ipa
@@ -58,7 +90,6 @@ jobs:
 
       - name: Publish iOS IPA to GitHub Releases
         uses: softprops/action-gh-release@v2
-        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         with:
           tag_name: v5.0.0
           name: "开口说 EchoPop V5.0.0 (iOS IPA + Android APK 双端直装)"
@@ -67,6 +98,7 @@ jobs:
           overwrite_files: true
 
   build-apk:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -93,10 +125,10 @@ jobs:
         run: |
           flutter build apk --release --build-name=5.0.0 --build-number=31
           mkdir -p dist
-          cp build/app/outputs/flutter-apk/app-release.apk "dist/开口说-Android-v5.0.0.apk"
-          ls -lh "dist/开口说-Android-v5.0.0.apk"
+          cp build/app/outputs/flutter-apk/app-release.apk "dist/$APK_NAME"
+          ls -lh "dist/$APK_NAME"
 
-      - name: Upload 开口说-Android-v5.0.0.apk to Actions Artifacts
+      - name: Upload APK to Actions Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: echopop-android-v5.0.0-apk
@@ -105,7 +137,6 @@ jobs:
 
       - name: Publish Android APK to GitHub Releases
         uses: softprops/action-gh-release@v2
-        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         with:
           tag_name: v5.0.0
           name: "开口说 EchoPop V5.0.0 (iOS IPA + Android APK 双端直装)"
