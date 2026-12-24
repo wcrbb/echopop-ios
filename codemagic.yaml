@@ -1,0 +1,26 @@
+workflows:
+  ios-unsigned-ipa:
+    name: 开口说 EchoPop iOS 未签名 IPA (万能签直装)
+    max_build_duration: 30
+    instance_type: mac_mini_m2
+    environment:
+      flutter: stable
+      xcode: latest
+      cocoapods: default
+    scripts:
+      - name: Install Flutter dependencies
+        script: |
+          flutter --version
+          flutter pub get
+      - name: Build Unsigned Release iOS App
+        script: |
+          flutter build ios --release --no-codesign --build-name=5.0.0 --build-number=31
+      - name: Package Payload into 开口说-iOS-v5.0.0.ipa
+        script: |
+          mkdir -p dist/Payload
+          cp -R build/ios/iphoneos/Runner.app dist/Payload/
+          cd dist
+          zip -qry "开口说-iOS-v5.0.0.ipa" Payload
+          ls -lh "开口说-iOS-v5.0.0.ipa"
+    artifacts:
+      - dist/*.ipa
