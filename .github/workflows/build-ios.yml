@@ -5,7 +5,7 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
   schedule:
-    # 03:00 & 05:00 Beijing Time (UTC 19:00 & 21:00) — auto-retry iOS ONLY if IPA is missing!
+    # 03:00 & 05:00 Beijing Time (UTC 19:00 & 21:00) — auto-retry ONLY missing assets!
     - cron: '0 19 * * *'
     - cron: '0 21 * * *'
 
@@ -19,33 +19,41 @@ env:
   APK_NAME: 开口说-Android-v5.0.0.apk
 
 jobs:
-  check-ipa-needed:
+  check-needed:
     runs-on: ubuntu-latest
     outputs:
       should_build_ipa: ${{ steps.check.outputs.should_build_ipa }}
+      should_build_apk: ${{ steps.check.outputs.should_build_apk }}
     steps:
-      - name: Check if iOS IPA already exists on Release
+      - name: Check existing Release assets (skip already-succeeded platform)
         id: check
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if [ "${{ github.event_name }}" != "schedule" ]; then
-            echo "should_build_ipa=true" >> $GITHUB_OUTPUT
-            exit 0
-          fi
           ASSETS=$(gh release view "$RELEASE_TAG" --repo "${{ github.repository }}" --json assets --jq '.assets[].name' 2>/dev/null || true)
+          echo "Existing assets on $RELEASE_TAG:"
+          echo "$ASSETS"
+
           if echo "$ASSETS" | grep -qi '\.ipa$'; then
-            echo "IPA already published for $RELEASE_TAG — skipping scheduled retry."
+            echo "IPA already exists on $RELEASE_TAG -> skipping build-ipa."
             echo "should_build_ipa=false" >> $GITHUB_OUTPUT
           else
-            echo "IPA missing on $RELEASE_TAG — triggering automatic retry!"
+            echo "IPA missing on $RELEASE_TAG -> will build-ipa."
             echo "should_build_ipa=true" >> $GITHUB_OUTPUT
           fi
 
+          if echo "$ASSETS" | grep -qi '\.apk$'; then
+            echo "APK already exists on $RELEASE_TAG -> skipping build-apk."
+            echo "should_build_apk=false" >> $GITHUB_OUTPUT
+          else
+            echo "APK missing on $RELEASE_TAG -> will build-apk."
+            echo "should_build_apk=true" >> $GITHUB_OUTPUT
+          fi
+
   build-ipa:
-    needs: check-ipa-needed
-    if: needs.check-ipa-needed.outputs.should_build_ipa == 'true'
-    runs-on: macos-latest
+    needs: check-needed
+    if: needs.check-needed.outputs.should_build_ipa == 'true'
+    runs-on: macos-14
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -98,7 +106,8 @@ jobs:
           overwrite_files: true
 
   build-apk:
-    if: github.event_name != 'schedule'
+    needs: check-needed
+    if: needs.check-needed.outputs.should_build_apk == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
