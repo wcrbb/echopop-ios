@@ -13,6 +13,7 @@ import '../services/feedback_service.dart';
 import '../services/storage_service.dart';
 import '../services/voice_service.dart';
 import '../widgets/patterned_background.dart';
+import 'fun_games_v6.dart';
 import 'review_tab.dart';
 import 'stage_player_screen.dart';
 
@@ -58,11 +59,12 @@ class _ReinforceTabState extends State<ReinforceTab> {
   CourseLesson get _lesson =>
       widget.activeLesson ?? widget.activeBook.allLessons.first;
 
-  /// Collects words prioritizing TODAY'S active lesson (+ AI-appended words)
-  /// and previously studied lessons in this book — never dumping unlearned future words!
+  /// Collects ONLY today's active lesson (+ AI-appended words) and previously
+  /// COMPLETED lessons in this book — NEVER pulling future unlearned words!
   List<StageWord> _collectActiveAndLearnedWords() {
     final seen = <String>{};
     final result = <StageWord>[];
+    final completedNodes = widget.storage.getCompletedNodes();
     void addWord(StageWord w) {
       final key = w.word.trim().toLowerCase();
       if (key.isNotEmpty && seen.add(key)) {
@@ -78,12 +80,13 @@ class _ReinforceTabState extends State<ReinforceTab> {
       addWord(w);
     }
 
-    // 2. Earlier lessons up to today's lesson (snowball pool)
+    // 2. Previously COMPLETED lessons only (strictly learned words!)
     final all = widget.activeBook.allLessons;
     final curIdx = all.indexWhere((l) => l.id == _lesson.id);
     final limit = curIdx >= 0 ? curIdx : 0;
     for (int i = limit - 1; i >= 0 && result.length < 48; i--) {
       final l = all[i];
+      if (!completedNodes.contains('${l.id}_words')) continue;
       for (final w in [
         ...l.words,
         ...widget.storage.getExtraWordsForLesson(l.id),
@@ -92,16 +95,16 @@ class _ReinforceTabState extends State<ReinforceTab> {
       }
     }
 
-    // 3. Fallback if lesson has < 6 words (e.g. custom mini lesson): top up from next lesson
-    if (result.length < 6) {
-      for (final l in all) {
-        for (final w in l.words) {
-          addWord(w);
-          if (result.length >= 12) break;
-        }
-        if (result.length >= 12) break;
-      }
+    // 3. Also include words from the user's SRS learned memory bank
+    for (final mc in widget.storage.getMemoryCards()) {
+      if (result.length >= 60) break;
+      addWord(StageWord(
+        word: mc.word,
+        zh: mc.zh,
+        phonetic: mc.phonetic,
+      ));
     }
+
     return result;
   }
 
@@ -342,7 +345,10 @@ class _ReinforceTabState extends State<ReinforceTab> {
           words: words,
           voice: widget.voice,
           onDone: () async {
-            await widget.storage.recordStudyToday();
+            await widget.storage.recordDailyActivity(
+              addGames: 1,
+              addReviewedWords: words.length.clamp(1, 6),
+            );
             widget.onDataChanged();
           },
         ),
@@ -350,16 +356,25 @@ class _ReinforceTabState extends State<ReinforceTab> {
     );
   }
 
-  void _openMiniDramaDubbing() {
+  void _openPoliceChaseGame() {
     FeedbackService.instance.select();
+    final words = _collectActiveAndLearnedWords();
+    if (words.length < 4) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('请先完成至少 1 课学习，攒够已学词汇后再来挑战警匪追击哦！')),
+      );
+      return;
+    }
     Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => _MiniDramaShowScreen(
-          dramas: _buildSyncedMiniDramas(),
-          settings: widget.settings,
+        builder: (_) => PoliceChaseGameScreen(
+          words: words,
           voice: widget.voice,
-          onDone: () async {
-            await widget.storage.recordStudyToday();
+          onWin: (count) async {
+            await widget.storage.recordDailyActivity(
+              addGames: 1,
+              addReviewedWords: count,
+            );
             widget.onDataChanged();
           },
         ),
@@ -367,16 +382,25 @@ class _ReinforceTabState extends State<ReinforceTab> {
     );
   }
 
-  void _openQuickReplyAmbush() {
+  void _openWhackAMoleGame() {
     FeedbackService.instance.select();
+    final words = _collectActiveAndLearnedWords();
+    if (words.length < 3) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('请先完成至少 1 课学习，攒够已学词汇后再来打地鼠哦！')),
+      );
+      return;
+    }
     Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => _QuickAmbushScreen(
-          challenges: _buildSyncedQuickReplies(),
-          settings: widget.settings,
+        builder: (_) => WhackAMoleGameScreen(
+          words: words,
           voice: widget.voice,
-          onDone: () async {
-            await widget.storage.recordStudyToday();
+          onWin: (count) async {
+            await widget.storage.recordDailyActivity(
+              addGames: 1,
+              addReviewedWords: count,
+            );
             widget.onDataChanged();
           },
         ),
@@ -580,36 +604,36 @@ class _ReinforceTabState extends State<ReinforceTab> {
             ),
             const SizedBox(height: 12),
 
-            // Fun Game 1: 6-Card Bilingual Match Madness! (用户钦点中英配对卡片玩法!)
+            // Fun Game 1: 🚔 警匪极速追击 (2.5D HD Town Map)
+            _buildFunGameBanner(
+              emoji: '🚔',
+              title: '警匪极速追击（2.5D 小镇大地图）',
+              subtitle: '仅考已学与今日词！可切换警察/小偷双角色，连对触发自行车狂飙，答错被抓触发卡通嘲讽并重来！',
+              color1: const Color(0xFF0EA5E9),
+              color2: const Color(0xFF38BDF8),
+              onTap: _openPoliceChaseGame,
+            ),
+            const SizedBox(height: 12),
+
+            // Fun Game 2: 🔨 词汇打地鼠 (3D Sunny Meadow)
+            _buildFunGameBanner(
+              emoji: '🔨',
+              title: '词汇打地鼠（3D 阳光草坪 · 3命制）',
+              subtitle: '看中文精准敲击对应英文地鼠，点对立刻读发音！失误满 3 次三只地鼠齐钻洞吐舌嘲讽重来！',
+              color1: const Color(0xFFF59E0B),
+              color2: const Color(0xFFFBBF24),
+              onTap: _openWhackAMoleGame,
+            ),
+            const SizedBox(height: 12),
+
+            // Fun Game 3: 6-Card Bilingual Match Madness (Locked to learned words only!)
             _buildFunGameBanner(
               emoji: '🃏',
-              title: '中英配对消消乐（6 卡极速连连看）',
-              subtitle: '左列点英文听发音 → 右列找对应中文（如 hello→你好、orange→橙子），超解压秒记单词！',
+              title: '中英配对消消乐（锁定已学词）',
+              subtitle: '只出今天和之前学过的单词！左列点英文 → 右列找中文配对消除，选对即刻朗读巩固记忆！',
               color1: const Color(0xFF10B981),
               color2: const Color(0xFF34D399),
               onTap: _openMatchCardGame,
-            ),
-            const SizedBox(height: 12),
-
-            // Fun Game 2: Mini-Drama Roleplay Dubbing Show!
-            _buildFunGameBanner(
-              emoji: '🎬',
-              title: '情景小短剧 · 双人角色配音秀',
-              subtitle: '挑选搞笑生活短剧扮演主角配音，演完一键合成播放「🎧 我和外教的完整合演录音」！',
-              color1: const Color(0xFF6366F1),
-              color2: const Color(0xFF818CF8),
-              onTap: _openMiniDramaDubbing,
-            ),
-            const SizedBox(height: 12),
-
-            // Fun Game 3: 5-Second Foreigner Street Ambush!
-            _buildFunGameBanner(
-              emoji: '⚡',
-              title: '老外街头突袭 · 5 秒快问快答',
-              subtitle: '模拟老外突然盲听搭话，倒计时 5 秒内条件反射选出或说出最地道回应！',
-              color1: const Color(0xFFF59E0B),
-              color2: const Color(0xFFFBBF24),
-              onTap: _openQuickReplyAmbush,
             ),
           ],
         ),
@@ -855,6 +879,7 @@ class _WordMatchMadnessScreenState extends State<_WordMatchMadnessScreen> {
 
     if (_selectedEnKey == k) {
       FeedbackService.instance.correct();
+      widget.voice.speak(w.word, slow: false);
       setState(() {
         _matchedKeys.add(k);
         _selectedEnKey = null;

@@ -349,7 +349,11 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
     if (autoSpeak) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        widget.voice.speak(c.en, slow: false, tutor: c.tutor).then((_) {
+        final Future<void> speakFuture = (c.type == _CardType.wordLearn &&
+                widget.settings.enableBilingualWordAudio)
+            ? widget.voice.speakWordBilingual(c.en, c.zh)
+            : widget.voice.speak(c.en, slow: false, tutor: c.tutor);
+        speakFuture.then((_) {
           if (!mounted) return;
           // 1) Prewarm THIS card's slow audio so tapping blank card plays in 0ms on the 1st tap!
           widget.voice.prewarm(c.en, slow: true, tutor: c.tutor);

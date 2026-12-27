@@ -34,6 +34,7 @@ class StorageService {
   static const _keyFlashcardMasteredV4 = 'flashcard_mastered_v4';
   static const _keyAppendedUnitsPrefix = 'appended_units_v41_';
   static const _keyMemoryCardsV5 = 'memory_cards_srs_v5';
+  static const _keyDailyLogsV6 = 'daily_study_logs_v6';
 
   SharedPreferences? _prefs;
   Map<int, LessonStage> _curatedStages = {};
@@ -1163,6 +1164,104 @@ class StorageService {
       }
       await savePhraseCards(byEn.values.toList());
     }
+
+    if (remote['dailyLogsV6'] is Map) {
+      final localLogs = getAllDailyLogs();
+      final remMap = remote['dailyLogsV6'] as Map;
+      for (final entry in remMap.entries) {
+        if (entry.value is Map<String, dynamic>) {
+          final remLog =
+              DailyStudyLog.fromJson(entry.value as Map<String, dynamic>);
+          final cur = localLogs[entry.key.toString()];
+          if (cur == null) {
+            localLogs[entry.key.toString()] = remLog;
+          } else {
+            localLogs[entry.key.toString()] = DailyStudyLog(
+              dateKey: cur.dateKey,
+              studySeconds: cur.studySeconds > remLog.studySeconds
+                  ? cur.studySeconds
+                  : remLog.studySeconds,
+              newWordsCount: cur.newWordsCount > remLog.newWordsCount
+                  ? cur.newWordsCount
+                  : remLog.newWordsCount,
+              reviewedWordsCount:
+                  cur.reviewedWordsCount > remLog.reviewedWordsCount
+                      ? cur.reviewedWordsCount
+                      : remLog.reviewedWordsCount,
+              lessonsCompleted: cur.lessonsCompleted > remLog.lessonsCompleted
+                  ? cur.lessonsCompleted
+                  : remLog.lessonsCompleted,
+              gamesPlayed: cur.gamesPlayed > remLog.gamesPlayed
+                  ? cur.gamesPlayed
+                  : remLog.gamesPlayed,
+            );
+          }
+        }
+      }
+      await _saveAllDailyLogs(localLogs);
+    }
+  }
+
+  // ---- V6.0 Daily Study Logs (Duration & Activity for Check-In Calendar) ----
+
+  static String formatDateKey(DateTime dt) =>
+      '${dt.year.toString().padLeft(4, '0')}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
+
+  Map<String, DailyStudyLog> getAllDailyLogs() {
+    final raw = _prefs?.getString(_keyDailyLogsV6);
+    if (raw == null || raw.isEmpty) return {};
+    try {
+      final map = jsonDecode(raw) as Map<String, dynamic>;
+      return {
+        for (final e in map.entries)
+          if (e.value is Map<String, dynamic>)
+            e.key: DailyStudyLog.fromJson(e.value as Map<String, dynamic>),
+      };
+    } catch (_) {
+      return {};
+    }
+  }
+
+  Future<void> _saveAllDailyLogs(Map<String, DailyStudyLog> logs) async {
+    await _prefs?.setString(
+      _keyDailyLogsV6,
+      jsonEncode({for (final e in logs.entries) e.key: e.value.toJson()}),
+    );
+  }
+
+  DailyStudyLog getDailyLog(String dateKey) {
+    final all = getAllDailyLogs();
+    return all[dateKey] ?? DailyStudyLog(dateKey: dateKey);
+  }
+
+  int getTodayStudyMinutes() {
+    final todayKey = formatDateKey(DateTime.now());
+    final sec = getDailyLog(todayKey).studySeconds;
+    return (sec / 60).floor();
+  }
+
+  Future<void> recordDailyActivity({
+    int addSeconds = 0,
+    int addNewWords = 0,
+    int addReviewedWords = 0,
+    int addLessons = 0,
+    int addGames = 0,
+  }) async {
+    final todayKey = formatDateKey(DateTime.now());
+    final all = getAllDailyLogs();
+    final cur = all[todayKey] ?? DailyStudyLog(dateKey: todayKey);
+    all[todayKey] = DailyStudyLog(
+      dateKey: todayKey,
+      studySeconds: cur.studySeconds + addSeconds,
+      newWordsCount: cur.newWordsCount + addNewWords,
+      reviewedWordsCount: cur.reviewedWordsCount + addReviewedWords,
+      lessonsCompleted: cur.lessonsCompleted + addLessons,
+      gamesPlayed: cur.gamesPlayed + addGames,
+    );
+    await _saveAllDailyLogs(all);
+    if (addNewWords > 0 || addReviewedWords > 0 || addLessons > 0 || addGames > 0) {
+      await recordStudyToday();
+    }
   }
 
   // ---- Full Export / Import for ZIP Backup ----
@@ -1198,6 +1297,9 @@ class StorageService {
       'flashcardMastered': getMasteredFlashcards().toList(),
       'mistakes': getMistakes().map((e) => e.toJson()).toList(),
       'memoryCardsV5': getMemoryCards().map((e) => e.toJson()).toList(),
+      'dailyLogsV6': {
+        for (final e in getAllDailyLogs().entries) e.key: e.value.toJson(),
+      },
       'phraseCards': getPhraseCards().map((e) => e.toJson()).toList(),
       'customLessons': _prefs?.getString(_keyCustomLessons),
       'stages': stagesMap,
@@ -1292,5 +1394,46 @@ class StorageService {
         await _prefs?.setString(entry.key.toString(), jsonEncode(entry.value));
       }
     }
+    if (data['dailyLogsV6'] is Map) {
+      await _prefs?.setString(_keyDailyLogsV6, jsonEncode(data['dailyLogsV6']));
+    }
   }
+}
+
+class DailyStudyLog {
+  final String dateKey; // YYYY-MM-DD
+  final int studySeconds;
+  final int newWordsCount;
+  final int reviewedWordsCount;
+  final int lessonsCompleted;
+  final int gamesPlayed;
+
+  const DailyStudyLog({
+    required this.dateKey,
+    this.studySeconds = 0,
+    this.newWordsCount = 0,
+    this.reviewedWordsCount = 0,
+    this.lessonsCompleted = 0,
+    this.gamesPlayed = 0,
+  });
+
+  int get studyMinutes => (studySeconds / 60).round();
+
+  Map<String, dynamic> toJson() => {
+        'dateKey': dateKey,
+        'studySeconds': studySeconds,
+        'newWordsCount': newWordsCount,
+        'reviewedWordsCount': reviewedWordsCount,
+        'lessonsCompleted': lessonsCompleted,
+        'gamesPlayed': gamesPlayed,
+      };
+
+  factory DailyStudyLog.fromJson(Map<String, dynamic> json) => DailyStudyLog(
+        dateKey: json['dateKey'] as String? ?? '',
+        studySeconds: json['studySeconds'] as int? ?? 0,
+        newWordsCount: json['newWordsCount'] as int? ?? 0,
+        reviewedWordsCount: json['reviewedWordsCount'] as int? ?? 0,
+        lessonsCompleted: json['lessonsCompleted'] as int? ?? 0,
+        gamesPlayed: json['gamesPlayed'] as int? ?? 0,
+      );
 }

@@ -47,6 +47,8 @@ class _SpeakEasyAppState extends State<SpeakEasyApp>
   List<MistakeItem> _mistakes = [];
   AppSettings _settings = const AppSettings();
   CourseLesson? _activePracticeLesson;
+  DateTime _sessionStart = DateTime.now();
+  bool _isInForeground = true;
 
   @override
   void initState() {
@@ -66,9 +68,25 @@ class _SpeakEasyAppState extends State<SpeakEasyApp>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (_loading) return;
     if (state == AppLifecycleState.resumed) {
+      _isInForeground = true;
+      _sessionStart = DateTime.now();
+      _syncReminders();
       _triggerAutoWifiSync();
-    } else if (state == AppLifecycleState.paused) {
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive) {
+      _flushStudySessionSeconds();
+      _isInForeground = false;
+      _syncReminders();
       LanSyncService.instance.stopHosting();
+    }
+  }
+
+  Future<void> _flushStudySessionSeconds() async {
+    final now = DateTime.now();
+    final delta = now.difference(_sessionStart).inSeconds;
+    _sessionStart = now;
+    if (delta >= 5 && delta <= 7200) {
+      await _storage.recordDailyActivity(addSeconds: delta);
     }
   }
 
@@ -180,10 +198,13 @@ class _SpeakEasyAppState extends State<SpeakEasyApp>
   }
 
   Future<void> _syncReminders() async {
+    final metGoal =
+        _storage.getTodayStudyMinutes() >= _settings.dailyGoalMinutes;
     await _reminders.syncReminders(
       _settings,
-      studiedToday: _storage.studiedToday,
+      studiedToday: _storage.studiedToday || metGoal,
       currentStreak: _storage.getCurrentStreak(),
+      isAppInForeground: _isInForeground,
     );
   }
 

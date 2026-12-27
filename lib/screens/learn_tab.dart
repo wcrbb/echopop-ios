@@ -147,6 +147,10 @@ class _LearnTabState extends State<LearnTab> {
           voice: widget.voice,
           dictionary: widget.dictionary,
           onCompleted: () {
+            widget.storage.recordDailyActivity(
+              addLessons: 1,
+              addNewWords: lesson.words.length,
+            );
             widget.onLessonStudied(lesson);
             widget.onDataChanged();
           },
@@ -182,6 +186,10 @@ class _LearnTabState extends State<LearnTab> {
           voice: widget.voice,
           dictionary: widget.dictionary,
           onCompleted: () {
+            widget.storage.recordDailyActivity(
+              addLessons: 1,
+              addNewWords: lesson.words.length,
+            );
             widget.onLessonStudied(lesson);
             widget.onDataChanged();
           },
@@ -354,9 +362,9 @@ class _LearnTabState extends State<LearnTab> {
           children: [
             Column(
               children: [
-                // Top-left SINGLE unified course switcher pill
+                // Top bar: course switcher (left) + minimal 🔥 X天 streak pill (right)
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
                   child: Row(
                     children: [
                       Flexible(
@@ -403,9 +411,48 @@ class _LearnTabState extends State<LearnTab> {
                           ),
                         ),
                       ),
+                      const SizedBox(width: 8),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(999),
+                        onTap: () {
+                          FeedbackService.instance.select();
+                          _showCheckInCalendarSheet(context);
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 7,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFFF3E0),
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(
+                              color: const Color(0xFFFFB74D),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Text('🔥', style: TextStyle(fontSize: 14)),
+                              const SizedBox(width: 4),
+                              Text(
+                                '${widget.storage.getCurrentStreak()}天',
+                                style: const TextStyle(
+                                  color: Color(0xFFE65100),
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 13.5,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
                     ],
                   ),
                 ),
+
+                // V6.0 Today's Dynamic Task Summary Card (EchoPop Native Palette)
+                _buildTodayTaskCard(cs, currentLesson),
 
                 // Floating Colored Unit & Current Lesson Banner + Green "去学习 ▶"
                 if (currentUnit != null && currentLesson != null)
@@ -896,6 +943,418 @@ class _LearnTabState extends State<LearnTab> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildTodayTaskCard(ColorScheme cs, CourseLesson? currentLesson) {
+    final todayKey = StorageService.formatDateKey(DateTime.now());
+    final todayLog = widget.storage.getDailyLog(todayKey);
+    final goalMins = widget.settings.dailyGoalMinutes.clamp(1, 300);
+    final doneMins = todayLog.studyMinutes;
+    final progress = (doneMins / goalMins).clamp(0.0, 1.0);
+    final goalReached = doneMins >= goalMins;
+
+    final targetNewWords = currentLesson?.words.length ?? 8;
+    final dueReviewCount = widget.storage.getDueMemoryCards().length;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+        decoration: BoxDecoration(
+          color: cs.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: goalReached
+                ? const Color(0xFF28C76F).withValues(alpha: 0.65)
+                : cs.outlineVariant.withValues(alpha: 0.55),
+          ),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Text(
+                        '📋 今日任务',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w900,
+                          fontSize: 14,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: goalReached
+                              ? const Color(0xFF28C76F).withValues(alpha: 0.16)
+                              : cs.primaryContainer.withValues(alpha: 0.5),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          goalReached ? '时长已达标' : '目标 $goalMins 分钟',
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w800,
+                            color: goalReached
+                                ? const Color(0xFF1B8A4B)
+                                : cs.primary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 4,
+                    children: [
+                      Text(
+                        '新学 ${todayLog.newWordsCount}/$targetNewWords 词',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
+                      Text(
+                        dueReviewCount > 0
+                            ? '待复习 $dueReviewCount 词（已复习 ${todayLog.reviewedWordsCount}）'
+                            : '今日复习已完成（${todayLog.reviewedWordsCount} 词）',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: dueReviewCount > 0
+                              ? const Color(0xFFD97706)
+                              : const Color(0xFF1B8A4B),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            InkWell(
+              borderRadius: BorderRadius.circular(999),
+              onTap: () {
+                FeedbackService.instance.select();
+                _showCheckInCalendarSheet(context);
+              },
+              child: SizedBox(
+                width: 54,
+                height: 54,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    SizedBox(
+                      width: 50,
+                      height: 50,
+                      child: CircularProgressIndicator(
+                        value: progress,
+                        strokeWidth: 5,
+                        backgroundColor: cs.outlineVariant.withValues(alpha: 0.35),
+                        color: const Color(0xFF28C76F),
+                      ),
+                    ),
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          '$doneMins',
+                          style: const TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w900,
+                            height: 1.0,
+                          ),
+                        ),
+                        Text(
+                          '/${goalMins}m',
+                          style: TextStyle(
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w700,
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showCheckInCalendarSheet(BuildContext context) {
+    final streakDates = widget.storage.getStreakDates();
+    final allLogs = widget.storage.getAllDailyLogs();
+    final now = DateTime.now();
+    DateTime viewMonth = DateTime(now.year, now.month, 1);
+    String selectedKey = StorageService.formatDateKey(now);
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            final cs = Theme.of(ctx).colorScheme;
+            final daysInMonth =
+                DateTime(viewMonth.year, viewMonth.month + 1, 0).day;
+            final firstWeekday =
+                DateTime(viewMonth.year, viewMonth.month, 1).weekday; // 1=Mon
+            final leadingEmpty = firstWeekday - 1;
+            final totalCells = leadingEmpty + daysInMonth;
+            final selectedLog =
+                allLogs[selectedKey] ?? DailyStudyLog(dateKey: selectedKey);
+            final selectedChecked = streakDates.contains(selectedKey) ||
+                selectedLog.studySeconds > 0 ||
+                selectedLog.lessonsCompleted > 0 ||
+                selectedLog.gamesPlayed > 0;
+
+            return SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(18, 4, 18, 20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      children: [
+                        const Text(
+                          '🔥 连续学习打卡',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFFF3E0),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            '已连续 ${widget.storage.getCurrentStreak()} 天',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFFE65100),
+                            ),
+                          ),
+                        ),
+                        const Spacer(),
+                        IconButton(
+                          icon: const Icon(Icons.chevron_left_rounded),
+                          onPressed: () {
+                            FeedbackService.instance.tap();
+                            setSheetState(() {
+                              viewMonth = DateTime(
+                                viewMonth.year,
+                                viewMonth.month - 1,
+                                1,
+                              );
+                            });
+                          },
+                        ),
+                        Text(
+                          '${viewMonth.year}年${viewMonth.month}月',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 14,
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.chevron_right_rounded),
+                          onPressed: () {
+                            FeedbackService.instance.tap();
+                            setSheetState(() {
+                              viewMonth = DateTime(
+                                viewMonth.year,
+                                viewMonth.month + 1,
+                                1,
+                              );
+                            });
+                          },
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    const Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceAround,
+                      children: [
+                        Text('一', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                        Text('二', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                        Text('三', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                        Text('四', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                        Text('五', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                        Text('六', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                        Text('日', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    GridView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      gridDelegate:
+                          const SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 7,
+                        mainAxisSpacing: 6,
+                        crossAxisSpacing: 6,
+                      ),
+                      itemCount: totalCells,
+                      itemBuilder: (_, idx) {
+                        if (idx < leadingEmpty) return const SizedBox.shrink();
+                        final dayNum = idx - leadingEmpty + 1;
+                        final d = DateTime(
+                          viewMonth.year,
+                          viewMonth.month,
+                          dayNum,
+                        );
+                        final key = StorageService.formatDateKey(d);
+                        final isSelected = key == selectedKey;
+                        final checked = streakDates.contains(key) ||
+                            (allLogs[key]?.studySeconds ?? 0) > 0;
+                        final isToday =
+                            key == StorageService.formatDateKey(now);
+
+                        return InkWell(
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: () {
+                            FeedbackService.instance.tap();
+                            setSheetState(() => selectedKey = key);
+                          },
+                          child: Container(
+                            decoration: BoxDecoration(
+                              color: isSelected
+                                  ? const Color(0xFF28C76F)
+                                  : checked
+                                      ? const Color(0xFF28C76F)
+                                          .withValues(alpha: 0.18)
+                                      : cs.surfaceContainerHighest
+                                          .withValues(alpha: 0.35),
+                              borderRadius: BorderRadius.circular(12),
+                              border: isToday && !isSelected
+                                  ? Border.all(
+                                      color: const Color(0xFF28C76F),
+                                      width: 1.5,
+                                    )
+                                  : null,
+                            ),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text(
+                                  '$dayNum',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w800,
+                                    color: isSelected
+                                        ? Colors.white
+                                        : cs.onSurface,
+                                  ),
+                                ),
+                                if (checked)
+                                  Text(
+                                    '🔥',
+                                    style: TextStyle(
+                                      fontSize: isSelected ? 9 : 8.5,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 14),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: cs.surfaceContainerLow,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: cs.outlineVariant.withValues(alpha: 0.5),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Text(
+                                '📅 $selectedKey 学习记录',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 14.5,
+                                ),
+                              ),
+                              const Spacer(),
+                              Text(
+                                selectedChecked ? '✅ 已打卡' : '未打卡',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 12.5,
+                                  color: selectedChecked
+                                      ? const Color(0xFF1B8A4B)
+                                      : cs.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              _miniStat('⏱️ 学习时长', '${selectedLog.studyMinutes} 分钟'),
+                              _miniStat('📘 新学单词', '${selectedLog.newWordsCount} 词'),
+                              _miniStat('🔄 复习巩固', '${selectedLog.reviewedWordsCount} 词'),
+                              _miniStat('🎮 闯关游戏', '${selectedLog.gamesPlayed} 局'),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _miniStat(String label, String value) {
+    return Column(
+      children: [
+        Text(
+          value,
+          style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13.5),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          label,
+          style: const TextStyle(fontSize: 11, color: Colors.grey),
+        ),
+      ],
     );
   }
 }

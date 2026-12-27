@@ -633,6 +633,51 @@ class VoiceService {
     await _tts.speak(clean);
   }
 
+  /// V6.0 Offline Local Chinese Meaning Reader (system zh-CN TTS, zero network!)
+  Future<void> speakChinese(String cnText) async {
+    final clean = cnText
+        .replaceAll(RegExp(r'\([^)]*\)|（[^）]*）'), '')
+        .split(RegExp(r'[；;、/，,]'))
+        .first
+        .trim();
+    if (clean.isEmpty) return;
+    try {
+      await init();
+      await _tts.stop();
+      await _tts.setLanguage('zh-CN');
+      await _tts.setVolume(0.95);
+      await _tts.setPitch(1.0);
+      await _tts.setSpeechRate(0.50);
+      await _tts.speak(clean);
+    } catch (_) {}
+  }
+
+  /// V6.0 Local Bilingual Word Playback:
+  /// Plays English word via offline Kokoro-82M, then seamlessly speaks concise
+  /// offline Chinese meaning when [enableBilingualWordAudio] is enabled.
+  Future<void> speakWordBilingual(
+    String enWord,
+    String cnMeaning, {
+    bool slow = false,
+  }) async {
+    final ticketBefore = _speakTicket + 1;
+    await speak(enWord, slow: slow);
+    if (!_latestSettings.enableBilingualWordAudio || cnMeaning.trim().isEmpty) {
+      return;
+    }
+    try {
+      await _player.onPlayerComplete.first.timeout(
+        const Duration(milliseconds: 2200),
+      );
+    } catch (_) {
+      await Future.delayed(const Duration(milliseconds: 900));
+    }
+    if (_speakTicket != ticketBefore) return;
+    await Future.delayed(const Duration(milliseconds: 120));
+    if (_speakTicket != ticketBefore) return;
+    await speakChinese(cnMeaning);
+  }
+
   Future<File?> _getOrFetchYoudaoUsAudio(String text) async {
     final cacheDir = await getApplicationSupportDirectory();
     final ttsDir = Directory('${cacheDir.path}/tts_cache_us_v2');

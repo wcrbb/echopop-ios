@@ -137,12 +137,19 @@ class ReminderService {
   }
 
   /// Schedules 1..3 daily reminders evenly between startHour and endHour
-  /// in the device's REAL local timezone.
-  /// If [studiedToday] is true and smartStop is enabled, skips today's remaining slots.
+  /// for the next 7 days in the device's REAL local timezone (exact dates,
+  /// NEVER using DateTimeComponents.time which ignored day-skipping!).
+  ///
+  /// Bug fix (V6.0):
+  /// - If [isAppInForeground] is true (user is actively studying inside the app),
+  ///   NEVER schedule any slot for today so alerts never interrupt active study.
+  /// - If [studiedToday] is true and smartStop is enabled (or daily goal met),
+  ///   skip ALL remaining slots today and schedule starting tomorrow.
   Future<void> syncReminders(
     AppSettings settings, {
     required bool studiedToday,
     required int currentStreak,
+    bool isAppInForeground = false,
   }) async {
     try {
       await init();
@@ -166,50 +173,51 @@ class ReminderService {
 
       final now = tz.TZDateTime.now(tz.local);
       final body = currentStreak > 0
-          ? '🔥 你的 $currentStreak 天连胜正在等你！花 10 分钟刷一课「开口说」保住连胜吧！'
-          : '🐼 小熊猫喊你学英语啦！每天 1 课盲盒闯关，轻松养成开口习惯～';
+          ? '🔥 你的 $currentStreak 天连续学习打卡正在等你！打开「开口说」完成今日目标吧！'
+          : '🐼 小熊猫喊你学英语啦！每天按计划打卡，轻松养成开口习惯～';
 
       final details = _buildDetails();
+      final skipToday =
+          isAppInForeground || (studiedToday && settings.reminderSmartStop);
+      final startDayOffset = skipToday ? 1 : 0;
 
-      for (int i = 0; i < hours.length; i++) {
-        var scheduled = tz.TZDateTime(
-          tz.local,
-          now.year,
-          now.month,
-          now.day,
-          hours[i],
-          0,
-        );
-        // Skip today if time already passed OR user already studied today with smartStop
-        if (scheduled.isBefore(now) ||
-            (studiedToday && settings.reminderSmartStop)) {
-          scheduled = scheduled.add(const Duration(days: 1));
-        }
+      int notifId = 100;
+      for (int dayOffset = startDayOffset; dayOffset < 7; dayOffset++) {
+        final dayDate = now.add(Duration(days: dayOffset));
+        for (int i = 0; i < hours.length; i++) {
+          final scheduled = tz.TZDateTime(
+            tz.local,
+            dayDate.year,
+            dayDate.month,
+            dayDate.day,
+            hours[i],
+            0,
+          );
+          if (!scheduled.isAfter(now)) continue;
 
-        try {
-          await _plugin.zonedSchedule(
-            100 + i,
-            '开口说 EchoPop 打卡提醒',
-            body,
-            scheduled,
-            details,
-            androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-            uiLocalNotificationDateInterpretation:
-                UILocalNotificationDateInterpretation.absoluteTime,
-            matchDateTimeComponents: DateTimeComponents.time,
-          );
-        } catch (_) {
-          await _plugin.zonedSchedule(
-            100 + i,
-            '开口说 EchoPop 打卡提醒',
-            body,
-            scheduled,
-            details,
-            androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-            uiLocalNotificationDateInterpretation:
-                UILocalNotificationDateInterpretation.absoluteTime,
-            matchDateTimeComponents: DateTimeComponents.time,
-          );
+          try {
+            await _plugin.zonedSchedule(
+              notifId++,
+              '开口说 EchoPop 打卡提醒',
+              body,
+              scheduled,
+              details,
+              androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+              uiLocalNotificationDateInterpretation:
+                  UILocalNotificationDateInterpretation.absoluteTime,
+            );
+          } catch (_) {
+            await _plugin.zonedSchedule(
+              notifId++,
+              '开口说 EchoPop 打卡提醒',
+              body,
+              scheduled,
+              details,
+              androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+              uiLocalNotificationDateInterpretation:
+                  UILocalNotificationDateInterpretation.absoluteTime,
+            );
+          }
         }
       }
     } catch (_) {

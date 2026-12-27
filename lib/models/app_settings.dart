@@ -27,6 +27,9 @@ class AppSettings {
   final int reminderEndHour;
   final int reminderCount; // 1, 2, or 3
   final bool reminderSmartStop;
+  // V6.0 Daily Goal & Offline Bilingual Word Audio
+  final int dailyGoalMinutes; // Any custom target minutes (e.g. 5..180)
+  final bool enableBilingualWordAudio;
 
   const AppSettings({
     this.apiBaseUrl = 'https://api.deepseek.com/v1',
@@ -56,6 +59,8 @@ class AppSettings {
     this.reminderEndHour = 22,
     this.reminderCount = 2,
     this.reminderSmartStop = true,
+    this.dailyGoalMinutes = 20,
+    this.enableBilingualWordAudio = false,
   });
 
   bool get hasApiKey => apiKey.trim().isNotEmpty;
@@ -101,6 +106,8 @@ class AppSettings {
     int? reminderEndHour,
     int? reminderCount,
     bool? reminderSmartStop,
+    int? dailyGoalMinutes,
+    bool? enableBilingualWordAudio,
   }) {
     return AppSettings(
       apiBaseUrl: apiBaseUrl ?? this.apiBaseUrl,
@@ -131,6 +138,9 @@ class AppSettings {
       reminderEndHour: reminderEndHour ?? this.reminderEndHour,
       reminderCount: reminderCount ?? this.reminderCount,
       reminderSmartStop: reminderSmartStop ?? this.reminderSmartStop,
+      dailyGoalMinutes: dailyGoalMinutes ?? this.dailyGoalMinutes,
+      enableBilingualWordAudio:
+          enableBilingualWordAudio ?? this.enableBilingualWordAudio,
     );
   }
 
@@ -162,6 +172,8 @@ class AppSettings {
         'reminderEndHour': reminderEndHour,
         'reminderCount': reminderCount,
         'reminderSmartStop': reminderSmartStop,
+        'dailyGoalMinutes': dailyGoalMinutes,
+        'enableBilingualWordAudio': enableBilingualWordAudio,
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> json) {
@@ -197,6 +209,9 @@ class AppSettings {
       reminderEndHour: json['reminderEndHour'] as int? ?? 22,
       reminderCount: json['reminderCount'] as int? ?? 2,
       reminderSmartStop: json['reminderSmartStop'] as bool? ?? true,
+      dailyGoalMinutes: (json['dailyGoalMinutes'] as int? ?? 20).clamp(1, 300),
+      enableBilingualWordAudio:
+          json['enableBilingualWordAudio'] as bool? ?? false,
     );
   }
 }

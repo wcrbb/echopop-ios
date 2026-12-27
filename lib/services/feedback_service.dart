@@ -15,6 +15,7 @@ class FeedbackService {
 
   final AudioPlayer _sfxPlayer = AudioPlayer();
   final AudioPlayer _clickPlayer = AudioPlayer();
+  final AudioPlayer _tauntPlayer = AudioPlayer();
   bool _enableExternalHaptics = true;
   bool _enableInternalHaptics = true;
   bool _enableUiClickSound = true;
@@ -58,6 +59,8 @@ class FeedbackService {
       await _sfxPlayer.setReleaseMode(ReleaseMode.stop);
       await _clickPlayer.setAudioContext(ctx);
       await _clickPlayer.setReleaseMode(ReleaseMode.stop);
+      await _tauntPlayer.setAudioContext(ctx);
+      await _tauntPlayer.setReleaseMode(ReleaseMode.stop);
     } catch (_) {}
   }
 
@@ -160,5 +163,25 @@ class FeedbackService {
     if (_enableSoundEffects || forceSound) {
       _playSfx('sounds/win_bouncy_fanfare.wav', volume: 0.92);
     }
+  }
+
+  /// 🎭 Offline cartoon voice taunt / celebration MP3 (bundled in assets/sounds/taunts/)
+  Future<void> playTaunt(String fileName, {bool forceSound = false}) async {
+    if (!_enableSoundEffects && !forceSound) return;
+    try {
+      await _ensureAudioReady();
+      await _tauntPlayer.stop();
+      await _tauntPlayer.setVolume(1.0);
+      await _tauntPlayer.play(
+        AssetSource('sounds/taunts/$fileName'),
+        mode: PlayerMode.mediaPlayer,
+      );
+    } catch (_) {}
+  }
+
+  Future<void> stopTaunt() async {
+    try {
+      await _tauntPlayer.stop();
+    } catch (_) {}
   }
 }

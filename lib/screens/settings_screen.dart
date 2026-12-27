@@ -67,6 +67,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late int _reminderEndHour;
   late int _reminderCount;
   late bool _reminderSmartStop;
+  late int _dailyGoalMinutes;
+  late bool _enableBilingualWordAudio;
+  late TextEditingController _customGoalCtrl;
+  String? _activeSection; // null = main grouped hub, or 'goal'|'voice'|'appearance'|'sync'|'api'|'changelog'
 
   bool _obscureLlmKey = true;
   bool _obscureSttKey = true;
@@ -110,6 +114,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _reminderEndHour = s.reminderEndHour;
     _reminderCount = s.reminderCount;
     _reminderSmartStop = s.reminderSmartStop;
+    _dailyGoalMinutes = s.dailyGoalMinutes;
+    _enableBilingualWordAudio = s.enableBilingualWordAudio;
+    _customGoalCtrl = TextEditingController(text: '${s.dailyGoalMinutes}');
     _lanHosting = _lanSync.isHosting;
     _myWifiIp = _lanSync.localIp;
     if (_lanHosting && _myWifiIp != null) {
@@ -126,6 +133,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _sttKeyCtrl.dispose();
     _sttModelCtrl.dispose();
     _lanIpCtrl.dispose();
+    _customGoalCtrl.dispose();
     if (_testingMic) {
       widget.voice.stopRecording(tailDelayMs: 0);
     }
@@ -332,6 +340,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       reminderEndHour: _reminderEndHour,
       reminderCount: _reminderCount,
       reminderSmartStop: _reminderSmartStop,
+      dailyGoalMinutes: _dailyGoalMinutes.clamp(1, 300),
+      enableBilingualWordAudio: _enableBilingualWordAudio,
     );
     await widget.onSave(updated);
     if (!mounted) return;
@@ -388,757 +398,1133 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  String get _sectionTitle {
+    switch (_activeSection) {
+      case 'goal':
+        return '学习目标与每日提醒';
+      case 'voice':
+        return '语音、音色与双语朗读';
+      case 'appearance':
+        return '外观主题与触感音效';
+      case 'sync':
+        return '多设备同步与数据备份';
+      case 'api':
+        return 'AI 大模型与语音识别接口';
+      case 'changelog':
+        return '版本更新记录';
+      default:
+        return '设置';
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('个人、提醒与备份设置'),
-        actions: [
-          TextButton(
-            onPressed: _save,
-            child: const Text('保存', style: TextStyle(fontWeight: FontWeight.bold)),
-          ),
-        ],
-      ),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 780),
-          child: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              // 1. Themes
-              const Text('🎨 外观主题（首页顶栏点 🎨 也可一键循环切换）',
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: AppThemes.all.map((th) {
-                  final selected = th.id == _themeId;
-                  return ChoiceChip(
-                    selected: selected,
-                    avatar: CircleAvatar(backgroundColor: th.dotColor, radius: 7),
-                    label: Text(th.name),
-                    onSelected: (_) {
-                      FeedbackService.instance.select();
-                      setState(() => _themeId = th.id);
-                    },
-                  );
-                }).toList(),
-              ),
-              const SizedBox(height: 14),
-              const Text('✨ 背景底纹图案',
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: PatternedBackground.options.map((opt) {
-                  return ChoiceChip(
-                    selected: _backgroundPattern == opt.id,
-                    label: Text(opt.label),
-                    onSelected: (_) {
-                      FeedbackService.instance.select();
-                      setState(() => _backgroundPattern = opt.id);
-                    },
-                  );
-                }).toList(),
-              ),
-
-              const Divider(height: 28),
-
-              // 2. Daily Reminders
-              const Text('🔔 每日学习提醒',
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('开启每日打卡提醒'),
-                subtitle: const Text('到点还没学习时发送系统通知提醒保住连胜'),
-                value: _reminderEnabled,
-                onChanged: (v) => setState(() => _reminderEnabled = v),
-              ),
-              if (_reminderEnabled) ...[
-                Row(
-                  children: [
-                    Expanded(
-                      child: DropdownButtonFormField<int>(
-                        value: _reminderStartHour,
-                        decoration: const InputDecoration(
-                          labelText: '最早几点',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                        items: List.generate(
-                          15,
-                          (i) => DropdownMenuItem(
-                            value: i + 7,
-                            child: Text('${(i + 7).toString().padLeft(2, '0')}:00'),
-                          ),
-                        ),
-                        onChanged: (v) {
-                          if (v != null) {
-                            setState(() {
-                              _reminderStartHour = v;
-                              if (_reminderEndHour <= v) _reminderEndHour = v + 1;
-                            });
-                          }
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: DropdownButtonFormField<int>(
-                        value: _reminderEndHour,
-                        decoration: const InputDecoration(
-                          labelText: '最晚几点',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                        items: List.generate(
-                          16,
-                          (i) => DropdownMenuItem(
-                            value: i + 8,
-                            child: Text('${(i + 8).toString().padLeft(2, '0')}:00'),
-                          ),
-                        ),
-                        onChanged: (v) {
-                          if (v != null && v > _reminderStartHour) {
-                            setState(() => _reminderEndHour = v);
-                          }
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: DropdownButtonFormField<int>(
-                        value: _reminderCount,
-                        decoration: const InputDecoration(
-                          labelText: '每天几次',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                        items: const [
-                          DropdownMenuItem(value: 1, child: Text('1 次')),
-                          DropdownMenuItem(value: 2, child: Text('2 次')),
-                          DropdownMenuItem(value: 3, child: Text('3 次')),
-                        ],
-                        onChanged: (v) {
-                          if (v != null) setState(() => _reminderCount = v);
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('今天打卡后自动免打扰'),
-                  subtitle: const Text('只要今天完成任意 1 课学习，自动取消当天剩余提醒'),
-                  value: _reminderSmartStop,
-                  onChanged: (v) => setState(() => _reminderSmartStop = v),
-                ),
-                const SizedBox(height: 6),
-                OutlinedButton.icon(
-                  onPressed: () async {
-                    FeedbackService.instance.select();
-                    final msg = await ReminderService()
-                        .scheduleTestReminderIn5Seconds();
-                    if (!context.mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(msg),
-                        duration: const Duration(seconds: 5),
-                      ),
-                    );
+    return PopScope(
+      canPop: _activeSection == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _activeSection != null) {
+          setState(() => _activeSection = null);
+        }
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          leading: _activeSection != null
+              ? IconButton(
+                  icon: const Icon(Icons.arrow_back_rounded),
+                  onPressed: () {
+                    FeedbackService.instance.tap();
+                    setState(() => _activeSection = null);
                   },
-                  icon: const Icon(Icons.notifications_active_rounded, size: 18),
-                  label: const Text('🔔 发送测试提醒（5 秒后弹窗验证）'),
+                )
+              : null,
+          title: Text(_sectionTitle),
+          actions: [
+            if (_activeSection != 'changelog')
+              TextButton(
+                onPressed: _save,
+                child: const Text(
+                  '保存',
+                  style: TextStyle(fontWeight: FontWeight.bold),
                 ),
-              ],
-
-              const Divider(height: 28),
-
-              // 3. Same-Wi-Fi LAN Sync (Tablet <-> iPhone) + Quick Token + ZIP Backup
-              const Text('📡 同一 Wi-Fi 平板 ↔ iPhone 一键双向同步',
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 6),
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFEAFBF0),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: const Color(0xFF28C76F).withValues(alpha: 0.5),
+              ),
+          ],
+        ),
+        body: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 780),
+            child: _activeSection == null
+                ? _buildGroupedHub(cs)
+                : ListView(
+                    padding: const EdgeInsets.all(16),
+                    children: _buildSectionChildren(cs),
                   ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      '两台设备连同一 Wi-Fi：一台点「1. 开启本机等待同步」，另一台点「2. 扫描并同步」，自动将两边进度、错题与 API Key 智能合并！',
-                      style: TextStyle(fontSize: 12.5, color: Colors.black87),
-                    ),
-                    const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 10,
-                      runSpacing: 8,
-                      children: [
-                        FilledButton.icon(
-                          style: FilledButton.styleFrom(
-                            backgroundColor: _lanHosting
-                                ? Colors.redAccent
-                                : const Color(0xFF28C76F),
-                          ),
-                          onPressed: _toggleLanHost,
-                          icon: Icon(
-                            _lanHosting ? Icons.stop_rounded : Icons.wifi_tethering_rounded,
-                            size: 18,
-                          ),
-                          label: Text(
-                            _lanHosting
-                                ? '停止等待 (${_myWifiIp ?? ""})'
-                                : '1. 开启本机等待同步',
-                          ),
-                        ),
-                        FilledButton.tonalIcon(
-                          onPressed:
-                              (_lanScanning || _lanSyncing) ? null : _scanAndSyncPeers,
-                          icon: const Icon(Icons.radar_rounded, size: 18),
-                          label: Text(_lanScanning ? '搜索中...' : '2. 扫描附近设备'),
-                        ),
-                      ],
-                    ),
-                    if (_peers.isNotEmpty) ...[
-                      const SizedBox(height: 10),
-                      for (final p in _peers)
-                        Card(
-                          margin: const EdgeInsets.only(bottom: 6),
-                          child: ListTile(
-                            dense: true,
-                            leading: const Icon(Icons.devices_rounded,
-                                color: Color(0xFF1E9E54)),
-                            title: Text(p.deviceName,
-                                style: const TextStyle(fontWeight: FontWeight.bold)),
-                            subtitle: Text('IP: ${p.ip}'),
-                            trailing: FilledButton(
-                              style: FilledButton.styleFrom(
-                                backgroundColor: const Color(0xFF28C76F),
-                              ),
-                              onPressed:
-                                  _lanSyncing ? null : () => _syncWithIp(p.ip),
-                              child: const Text('立即同步'),
-                            ),
-                          ),
-                        ),
-                    ],
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: _lanIpCtrl,
-                            decoration: const InputDecoration(
-                              hintText: '也可直接输入对方 IP（如 192.168.1.8）',
-                              isDense: true,
-                              filled: true,
-                              fillColor: Colors.white,
-                              border: OutlineInputBorder(),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        OutlinedButton(
-                          onPressed: _lanSyncing
-                              ? null
-                              : () => _syncWithIp(_lanIpCtrl.text),
-                          child: const Text('IP直连同步'),
-                        ),
-                      ],
-                    ),
-                    if (_lanStatusMsg != null) ...[
-                      const SizedBox(height: 8),
-                      Text(
-                        _lanStatusMsg!,
-                        style: const TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                          color: Color(0xFF1E9E54),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: () async {
-                        final token = widget.storage.exportQuickSyncToken();
-                        await Clipboard.setData(ClipboardData(text: token));
-                        if (!context.mounted) return;
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('📋 已复制同步口令（含双Key与进度），可微信发到另一台手机粘贴导入！'),
-                          ),
-                        );
-                      },
-                      icon: const Icon(Icons.copy_all_rounded, size: 18),
-                      label: const Text('复制同步口令'),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: () async {
-                        final clip = await Clipboard.getData('text/plain');
-                        final ok = await widget.storage
-                            .importQuickSyncToken(clip?.text ?? '');
-                        if (ok) await widget.onBackupRestored();
-                        if (!context.mounted) return;
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(ok
-                                ? '🎉 已从剪贴板口令秒速同步配置与进度！'
-                                : '剪贴板中未检测到有效的开口说同步口令'),
-                          ),
-                        );
-                      },
-                      icon: const Icon(Icons.content_paste_go_rounded, size: 18),
-                      label: const Text('粘贴导入口令'),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              const Text('📦 离线文件备份迁移（ZIP 单文件）',
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 6),
-              Text(
-                '打包全部打卡日历、180 天进度、追加小节、错题本和语料本为 1 个 .zip 文件。',
-                style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant),
-              ),
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('导出时同时包含我的 API Key（仅限自己换机时勾选）',
-                    style: TextStyle(fontSize: 13)),
-                value: _exportIncludeKeys,
-                onChanged: (v) => setState(() => _exportIncludeKeys = v ?? false),
-              ),
-              Row(
-                children: [
-                  Expanded(
-                    child: FilledButton.tonalIcon(
-                      onPressed: _busyBackup ? null : _exportZip,
-                      icon: const Icon(Icons.upload_file_rounded),
-                      label: const Text('导出备份 (.zip)'),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: _busyBackup ? null : _importZip,
-                      icon: const Icon(Icons.download_rounded),
-                      label: const Text('导入恢复 (.zip)'),
-                    ),
-                  ),
-                ],
-              ),
-
-              const Divider(height: 28),
-
-              // 4. Speaking Tolerance & AI Level
-              const Text('🎯 口语判分与 AI 英语档位',
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 10),
-              const Text('🎤 口语跟读宽松度（友好模式）',
-                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
-              const SizedBox(height: 6),
-              SegmentedButton<String>(
-                segments: const [
-                  ButtonSegment(value: 'Friendly', label: Text('🌱 宽松友好')),
-                  ButtonSegment(value: 'standard', label: Text('⚖️ 标准')),
-                  ButtonSegment(value: 'strict', label: Text('🔥 严苛纠音')),
-                ],
-                selected: {_speakingTolerance},
-                onSelectionChanged: (s) =>
-                    setState(() => _speakingTolerance = s.first),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                '💡 默认「宽松友好」按英语发音骨架判分，包容口音，每题给 3 次机会不卡关。',
-                style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
-              ),
-              const SizedBox(height: 10),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: cs.surfaceContainerHighest.withValues(alpha: 0.45),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: cs.outlineVariant),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      '🎙️ 平板麦克风收音 & 自动放大自检',
-                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      '点下方按钮随便说句英文，立刻查看平板收音自动放大倍数、回放清晰度与识别结果。',
-                      style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
-                    ),
-                    const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 10,
-                      runSpacing: 8,
-                      children: [
-                        FilledButton.tonalIcon(
-                          style: _testingMic
-                              ? FilledButton.styleFrom(
-                                  backgroundColor: cs.errorContainer,
-                                  foregroundColor: cs.onErrorContainer,
-                                )
-                              : null,
-                          onPressed: _testingTranscribe ? null : _toggleMicSelfTest,
-                          icon: Icon(
-                            _testingMic ? Icons.stop_rounded : Icons.mic_rounded,
-                            size: 18,
-                          ),
-                          label: Text(_testingMic ? '说完点此停止' : '试录一句测收音'),
-                        ),
-                        if (_testMicPath != null && !_testingMic)
-                          OutlinedButton.icon(
-                            onPressed: () =>
-                                widget.voice.playRecording(_testMicPath!),
-                            icon: const Icon(Icons.play_arrow_rounded, size: 18),
-                            label: const Text('回放放大后人声'),
-                          ),
-                      ],
-                    ),
-                    if (_testMicStatus != null) ...[
-                      const SizedBox(height: 8),
-                      Text(
-                        _testMicStatus!,
-                        style: const TextStyle(fontSize: 12.5, height: 1.4),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              const SizedBox(height: 10),
-              SegmentedButton<String>(
-                segments: const [
-                  ButtonSegment(value: 'A0', label: Text('A0 零基础')),
-                  ButtonSegment(value: 'A2', label: Text('A2 日常聊')),
-                  ButtonSegment(value: 'B1', label: Text('B1+ 深聊')),
-                ],
-                selected: {_level},
-                onSelectionChanged: (s) => setState(() => _level = s.first),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                '💡 三个档位共用下面同一个 DeepSeek API Key，只需填一次。',
-                style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
-              ),
-              const SizedBox(height: 10),
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: widget.voice.isKokoroReady
-                      ? const Color(0xFFEAFBF0)
-                      : cs.surfaceContainerHighest.withValues(alpha: 0.5),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: widget.voice.isKokoroReady
-                        ? const Color(0xFF28C76F).withValues(alpha: 0.6)
-                        : cs.outlineVariant,
-                  ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Icon(
-                          Icons.record_voice_over_rounded,
-                          color: widget.voice.isKokoroReady
-                              ? const Color(0xFF1E9E54)
-                              : cs.primary,
-                          size: 20,
-                        ),
-                        const SizedBox(width: 8),
-                        const Expanded(
-                          child: Text(
-                            '🎙️ Kokoro 多角色真人离线语音包（永久免费）',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 14,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      widget.voice.isKokoroReady
-                          ? '✅ 已激活！6 位男女/英美/少年外教均已匹配独立真人神经网络嗓音，永久离线免流量、不限次数。'
-                          : '💡 安卓平板默认仅自带 1 个机械女声。下载此语音包 (~98MB) 后，男女外教与少年角色将全部切换为饱满自然的真人嗓音，下载一次永久离线可用！',
-                      style: const TextStyle(
-                        fontSize: 12.5,
-                        color: Colors.black87,
-                        height: 1.4,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    if (!widget.voice.isKokoroReady) ...[
-                      if (widget.voice.isDownloadingKokoro) ...[
-                        LinearProgressIndicator(
-                          value: _kokoroProgress.clamp(0.02, 1.0),
-                          minHeight: 7,
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        const SizedBox(height: 6),
-                      ] else
-                        FilledButton.icon(
-                          style: FilledButton.styleFrom(
-                            backgroundColor: const Color(0xFF28C76F),
-                          ),
-                          onPressed: _downloadKokoroInSettings,
-                          icon: const Icon(Icons.download_rounded, size: 18),
-                          label: const Text('一键免费下载多角色真人语音包 (~98MB)'),
-                        ),
-                    ],
-                    if (_kokoroStatusMsg != null) ...[
-                      const SizedBox(height: 8),
-                      Text(
-                        _kokoroStatusMsg!,
-                        style: const TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                          color: Color(0xFF1E9E54),
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 10),
-                    const Text(
-                      '🔊 全部 11 位本地真人音色（点击即试听并选为常用音色）：',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.black87,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        ChoiceChip(
-                          selected: _preferredKokoroSid == -1,
-                          label: const Text(
-                            '🎭 跟随各外教默认',
-                            style: TextStyle(fontSize: 12),
-                          ),
-                          onSelected: (_) {
-                            FeedbackService.instance.select();
-                            setState(() => _preferredKokoroSid = -1);
-                            widget.voice.updateSettings(
-                              widget.settings.copyWith(preferredKokoroSid: -1),
-                            );
-                            widget.voice.speak(
-                              "Hi there! Let's practice English together today.",
-                            );
-                          },
-                        ),
-                        ...KokoroVoiceOption.all.map((opt) {
-                          final selected = _preferredKokoroSid == opt.sid;
-                          return ChoiceChip(
-                            selected: selected,
-                            label: Text(
-                              '${opt.labelZh}（${opt.styleZh}）',
-                              style: const TextStyle(fontSize: 11.5),
-                            ),
-                            onSelected: (_) {
-                              FeedbackService.instance.select();
-                              setState(() => _preferredKokoroSid = opt.sid);
-                              widget.voice.updateSettings(
-                                widget.settings
-                                    .copyWith(preferredKokoroSid: opt.sid),
-                              );
-                              widget.voice.speak(
-                                "Hello! Nice to meet you. Let's take it step by step today.",
-                                overrideKokoroSid: opt.sid,
-                              );
-                            },
-                          );
-                        }),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('AI 回复自动朗读'),
-                value: _autoPlay,
-                onChanged: (v) => setState(() => _autoPlay = v),
-              ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('AI 对话盲听模式'),
-                value: _blindListening,
-                onChanged: (v) => setState(() => _blindListening = v),
-              ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('📳 外部界面震动触感'),
-                subtitle: const Text('控制主线课程、底部栏、教材与设置等外部点击震动（可单独关闭）'),
-                value: _enableHaptics,
-                onChanged: (v) {
-                  setState(() => _enableHaptics = v);
-                  if (v) FeedbackService.instance.tap(forceHaptic: true);
-                },
-              ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('📳 学习内操作震动触感'),
-                subtitle: const Text('控制点卡片慢读、单点单词、下一题/跳过、拼写与录音答题震动（独立开关）'),
-                value: _enableInternalHaptics,
-                onChanged: (v) {
-                  setState(() => _enableInternalHaptics = v);
-                  if (v) FeedbackService.instance.innerTap(forceHaptic: true);
-                },
-              ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('👆 外部界面点击提示音'),
-                subtitle: const Text('控制主线卡片、标签栏与普通按钮的自研极轻点击声（可单独关闭）'),
-                value: _enableUiClickSound,
-                onChanged: (v) {
-                  setState(() => _enableUiClickSound = v);
-                  if (v) FeedbackService.instance.tap(forceSound: true);
-                },
-              ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('🔔 学习内录音与答题过关音效'),
-                subtitle: const Text('控制轻柔录音叮、拇指琴/竖琴交替过关、错题与通关音效（独立开关）'),
-                value: _enableSoundEffects,
-                onChanged: (v) {
-                  setState(() => _enableSoundEffects = v);
-                  if (v) FeedbackService.instance.correct(forceSound: true);
-                },
-              ),
-
-              const Divider(height: 28),
-
-              // 5. DeepSeek & SiliconFlow APIs
-              const Text('🤖 DeepSeek 大模型配置',
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _baseUrlCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'AI 接口地址',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _modelCtrl,
-                decoration: const InputDecoration(
-                  labelText: '模型名称',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _apiKeyCtrl,
-                obscureText: _obscureLlmKey,
-                decoration: InputDecoration(
-                  labelText: 'DeepSeek API Key',
-                  border: const OutlineInputBorder(),
-                  suffixIcon: IconButton(
-                    icon: Icon(_obscureLlmKey ? Icons.visibility_off : Icons.visibility),
-                    onPressed: () => setState(() => _obscureLlmKey = !_obscureLlmKey),
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: 20),
-              const Text('🎙️ 语音识别配置（强烈推荐 Groq 满血 Whisper）',
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  ActionChip(
-                    label: const Text('⚡ Groq 免费满血 Whisper（推荐）'),
-                    onPressed: () => setState(() {
-                      _sttUrlCtrl.text =
-                          'https://api.groq.com/openai/v1/audio/transcriptions';
-                      _sttModelCtrl.text = 'whisper-large-v3-turbo';
-                    }),
-                  ),
-                  ActionChip(
-                    label: const Text('硅基流动 SenseVoice'),
-                    onPressed: () => setState(() {
-                      _sttUrlCtrl.text =
-                          'https://api.siliconflow.cn/v1/audio/transcriptions';
-                      _sttModelCtrl.text = 'FunAudioLLM/SenseVoiceSmall';
-                    }),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _sttUrlCtrl,
-                decoration: const InputDecoration(
-                  labelText: '语音识别接口地址',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _sttModelCtrl,
-                decoration: const InputDecoration(
-                  labelText: '语音识别模型',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _sttKeyCtrl,
-                obscureText: _obscureSttKey,
-                decoration: InputDecoration(
-                  labelText: '语音识别 API Key（粘贴你的 Groq Key）',
-                  border: const OutlineInputBorder(),
-                  suffixIcon: IconButton(
-                    icon: Icon(_obscureSttKey ? Icons.visibility_off : Icons.visibility),
-                    onPressed: () => setState(() => _obscureSttKey = !_obscureSttKey),
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: 24),
-              SizedBox(
-                height: 50,
-                child: FilledButton(
-                  onPressed: _save,
-                  child: const Text('保存全部设置', style: TextStyle(fontSize: 16)),
-                ),
-              ),
-              const SizedBox(height: 24),
-            ],
           ),
         ),
       ),
     );
+  }
+
+  Widget _buildGroupedHub(ColorScheme cs) {
+    final items = [
+      (
+        'goal',
+        Icons.flag_circle_rounded,
+        const Color(0xFF28C76F),
+        '学习目标与每日提醒',
+        '每日 $_dailyGoalMinutes 分钟目标 · ${_reminderEnabled ? "提醒已开启（防打扰）" : "提醒已关闭"}',
+      ),
+      (
+        'voice',
+        Icons.record_voice_over_rounded,
+        const Color(0xFF0EA5E9),
+        '语音、音色与双语朗读',
+        '11位真人音色 · ${_enableBilingualWordAudio ? "新词英汉双语已开" : "纯英文朗读"} · 麦克风自检',
+      ),
+      (
+        'appearance',
+        Icons.palette_rounded,
+        const Color(0xFF8B5CF6),
+        '外观主题与触感音效',
+        '主题色 · 背景底纹 · 内外部触感与提示音独立开关',
+      ),
+      (
+        'sync',
+        Icons.sync_rounded,
+        const Color(0xFFF59E0B),
+        '多设备同步与数据备份',
+        '同一 Wi-Fi 平板 ↔ iPhone 自动双向同步 · ZIP 离线备份',
+      ),
+      (
+        'api',
+        Icons.hub_rounded,
+        const Color(0xFFEC4899),
+        'AI 大模型与语音识别接口',
+        'DeepSeek / Groq / 硅基流动接口与 API Key 配置',
+      ),
+      (
+        'changelog',
+        Icons.history_edu_rounded,
+        const Color(0xFF64748B),
+        '版本更新记录',
+        '当前版本 V6.0.0 · 查看每次功能升级与修复明细',
+      ),
+    ];
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+      children: [
+        for (final it in items)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Material(
+              color: cs.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(18),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(18),
+                onTap: () {
+                  FeedbackService.instance.select();
+                  setState(() => _activeSection = it.$1);
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 14,
+                  ),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(
+                      color: cs.outlineVariant.withValues(alpha: 0.45),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: it.$3.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(13),
+                        ),
+                        child: Icon(it.$2, color: it.$3, size: 24),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              it.$4,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 15,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              it.$5,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: cs.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: 48,
+          child: FilledButton(
+            onPressed: _save,
+            child: const Text('保存全部设置', style: TextStyle(fontSize: 15.5)),
+          ),
+        ),
+      ],
+    );
+  }
+
+  List<Widget> _buildSectionChildren(ColorScheme cs) {
+    switch (_activeSection) {
+      case 'goal':
+        return _buildGoalAndReminderSection(cs);
+      case 'voice':
+        return _buildVoiceSection(cs);
+      case 'appearance':
+        return _buildAppearanceSection(cs);
+      case 'sync':
+        return _buildSyncBackupSection(cs);
+      case 'api':
+        return _buildApiSection(cs);
+      case 'changelog':
+        return _buildChangelogSection(cs);
+      default:
+        return [];
+    }
+  }
+
+  List<Widget> _buildGoalAndReminderSection(ColorScheme cs) {
+    return [
+      const Text(
+        '⏱️ 每日学习目标时长（可快捷点选或任意自定义）',
+        style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+      ),
+      const SizedBox(height: 10),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [10, 15, 20, 30, 45, 60].map((m) {
+          return ChoiceChip(
+            selected: _dailyGoalMinutes == m,
+            label: Text('$m 分钟'),
+            onSelected: (_) {
+              FeedbackService.instance.select();
+              setState(() {
+                _dailyGoalMinutes = m;
+                _customGoalCtrl.text = '$m';
+              });
+            },
+          );
+        }).toList(),
+      ),
+      const SizedBox(height: 12),
+      TextField(
+        controller: _customGoalCtrl,
+        keyboardType: TextInputType.number,
+        decoration: const InputDecoration(
+          labelText: '自定义任意分钟数（1~300）',
+          suffixText: '分钟 / 天',
+          border: OutlineInputBorder(),
+          isDense: true,
+        ),
+        onChanged: (v) {
+          final parsed = int.tryParse(v.trim());
+          if (parsed != null && parsed >= 1 && parsed <= 300) {
+            setState(() => _dailyGoalMinutes = parsed);
+          }
+        },
+      ),
+      const Divider(height: 28),
+      const Text(
+        '🔔 每日学习提醒',
+        style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+      ),
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('开启每日打卡提醒'),
+        subtitle: const Text('到点还没达标时发送系统通知；正在 App 内学习或今日已打卡时绝不误报'),
+        value: _reminderEnabled,
+        onChanged: (v) => setState(() => _reminderEnabled = v),
+      ),
+      if (_reminderEnabled) ...[
+        const SizedBox(height: 6),
+        Row(
+          children: [
+            Expanded(
+              child: DropdownButtonFormField<int>(
+                value: _reminderStartHour,
+                decoration: const InputDecoration(
+                  labelText: '最早几点',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+                items: List.generate(
+                  15,
+                  (i) => DropdownMenuItem(
+                    value: i + 7,
+                    child: Text('${(i + 7).toString().padLeft(2, '0')}:00'),
+                  ),
+                ),
+                onChanged: (v) {
+                  if (v != null) {
+                    setState(() {
+                      _reminderStartHour = v;
+                      if (_reminderEndHour <= v) _reminderEndHour = v + 1;
+                    });
+                  }
+                },
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: DropdownButtonFormField<int>(
+                value: _reminderEndHour,
+                decoration: const InputDecoration(
+                  labelText: '最晚几点',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+                items: List.generate(
+                  16,
+                  (i) => DropdownMenuItem(
+                    value: i + 8,
+                    child: Text('${(i + 8).toString().padLeft(2, '0')}:00'),
+                  ),
+                ),
+                onChanged: (v) {
+                  if (v != null && v > _reminderStartHour) {
+                    setState(() => _reminderEndHour = v);
+                  }
+                },
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: DropdownButtonFormField<int>(
+                value: _reminderCount,
+                decoration: const InputDecoration(
+                  labelText: '每天几次',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+                items: const [
+                  DropdownMenuItem(value: 1, child: Text('1 次')),
+                  DropdownMenuItem(value: 2, child: Text('2 次')),
+                  DropdownMenuItem(value: 3, child: Text('3 次')),
+                ],
+                onChanged: (v) {
+                  if (v != null) setState(() => _reminderCount = v);
+                },
+              ),
+            ),
+          ],
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('今天学习后自动免打扰'),
+          subtitle: const Text('只要今天已学习或时长达标，自动跳过当天剩余提醒'),
+          value: _reminderSmartStop,
+          onChanged: (v) => setState(() => _reminderSmartStop = v),
+        ),
+        const SizedBox(height: 6),
+        OutlinedButton.icon(
+          onPressed: () async {
+            FeedbackService.instance.select();
+            final msg =
+                await ReminderService().scheduleTestReminderIn5Seconds();
+            if (!mounted) return;
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text(msg), duration: const Duration(seconds: 5)),
+            );
+          },
+          icon: const Icon(Icons.notifications_active_rounded, size: 18),
+          label: const Text('🔔 发送测试提醒（5 秒后弹窗验证）'),
+        ),
+      ],
+    ];
+  }
+
+  List<Widget> _buildVoiceSection(ColorScheme cs) {
+    return [
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('🌐 新词离线英汉双语朗读'),
+        subtitle: const Text('学习新单词时，先用本地真人音色读英文，再无缝播报离线中文释义（零流量）'),
+        value: _enableBilingualWordAudio,
+        onChanged: (v) {
+          FeedbackService.instance.select();
+          setState(() => _enableBilingualWordAudio = v);
+        },
+      ),
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('AI 回复自动朗读'),
+        value: _autoPlay,
+        onChanged: (v) => setState(() => _autoPlay = v),
+      ),
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('AI 对话盲听模式'),
+        value: _blindListening,
+        onChanged: (v) => setState(() => _blindListening = v),
+      ),
+      const Divider(height: 24),
+      Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: widget.voice.isKokoroReady
+              ? const Color(0xFFEAFBF0)
+              : cs.surfaceContainerHighest.withValues(alpha: 0.5),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: widget.voice.isKokoroReady
+                ? const Color(0xFF28C76F).withValues(alpha: 0.6)
+                : cs.outlineVariant,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Icons.record_voice_over_rounded,
+                  color: widget.voice.isKokoroReady
+                      ? const Color(0xFF1E9E54)
+                      : cs.primary,
+                  size: 20,
+                ),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Text(
+                    '🎙️ Kokoro 多角色真人离线语音包（永久免费）',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              widget.voice.isKokoroReady
+                  ? '✅ 已激活！全部 11 位男女/英美真人神经网络嗓音永久离线可用。'
+                  : '💡 下载语音包 (~98MB) 后，男女外教将全部切换为饱满自然的真人嗓音，下载一次永久离线可用！',
+              style: const TextStyle(
+                fontSize: 12.5,
+                color: Colors.black87,
+                height: 1.4,
+              ),
+            ),
+            const SizedBox(height: 10),
+            if (!widget.voice.isKokoroReady) ...[
+              if (widget.voice.isDownloadingKokoro) ...[
+                LinearProgressIndicator(
+                  value: _kokoroProgress.clamp(0.02, 1.0),
+                  minHeight: 7,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                const SizedBox(height: 6),
+              ] else
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFF28C76F),
+                  ),
+                  onPressed: _downloadKokoroInSettings,
+                  icon: const Icon(Icons.download_rounded, size: 18),
+                  label: const Text('一键免费下载多角色真人语音包 (~98MB)'),
+                ),
+            ],
+            if (_kokoroStatusMsg != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                _kokoroStatusMsg!,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFF1E9E54),
+                ),
+              ),
+            ],
+            const SizedBox(height: 10),
+            const Text(
+              '🔊 全部 11 位本地真人音色（点击即试听并选为常用音色）：',
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.bold,
+                color: Colors.black87,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                ChoiceChip(
+                  selected: _preferredKokoroSid == -1,
+                  label: const Text(
+                    '🎭 跟随各外教默认',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                  onSelected: (_) {
+                    FeedbackService.instance.select();
+                    setState(() => _preferredKokoroSid = -1);
+                    widget.voice.updateSettings(
+                      widget.settings.copyWith(preferredKokoroSid: -1),
+                    );
+                    widget.voice.speak(
+                      "Hi there! Let's practice English together today.",
+                    );
+                  },
+                ),
+                ...KokoroVoiceOption.all.map((opt) {
+                  final selected = _preferredKokoroSid == opt.sid;
+                  return ChoiceChip(
+                    selected: selected,
+                    label: Text(
+                      '${opt.labelZh}（${opt.styleZh}）',
+                      style: const TextStyle(fontSize: 11.5),
+                    ),
+                    onSelected: (_) {
+                      FeedbackService.instance.select();
+                      setState(() => _preferredKokoroSid = opt.sid);
+                      widget.voice.updateSettings(
+                        widget.settings.copyWith(preferredKokoroSid: opt.sid),
+                      );
+                      widget.voice.speak(
+                        "Hello! Nice to meet you. Let's take it step by step today.",
+                        overrideKokoroSid: opt.sid,
+                      );
+                    },
+                  );
+                }),
+              ],
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 16),
+      const Text(
+        '🎤 口语跟读宽松度',
+        style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+      ),
+      const SizedBox(height: 8),
+      SegmentedButton<String>(
+        segments: const [
+          ButtonSegment(value: 'Friendly', label: Text('🌱 宽松友好')),
+          ButtonSegment(value: 'standard', label: Text('⚖️ 标准')),
+          ButtonSegment(value: 'strict', label: Text('🔥 严苛纠音')),
+        ],
+        selected: {_speakingTolerance},
+        onSelectionChanged: (s) =>
+            setState(() => _speakingTolerance = s.first),
+      ),
+      const SizedBox(height: 12),
+      const Text(
+        '📊 AI 对话难度档位',
+        style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+      ),
+      const SizedBox(height: 8),
+      SegmentedButton<String>(
+        segments: const [
+          ButtonSegment(value: 'A0', label: Text('A0 零基础')),
+          ButtonSegment(value: 'A2', label: Text('A2 日常聊')),
+          ButtonSegment(value: 'B1', label: Text('B1+ 深聊')),
+        ],
+        selected: {_level},
+        onSelectionChanged: (s) => setState(() => _level = s.first),
+      ),
+      const SizedBox(height: 14),
+      Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: cs.surfaceContainerHighest.withValues(alpha: 0.45),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: cs.outlineVariant),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              '🎙️ 麦克风收音 & 自动放大自检',
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 10,
+              runSpacing: 8,
+              children: [
+                FilledButton.tonalIcon(
+                  style: _testingMic
+                      ? FilledButton.styleFrom(
+                          backgroundColor: cs.errorContainer,
+                          foregroundColor: cs.onErrorContainer,
+                        )
+                      : null,
+                  onPressed: _testingTranscribe ? null : _toggleMicSelfTest,
+                  icon: Icon(
+                    _testingMic ? Icons.stop_rounded : Icons.mic_rounded,
+                    size: 18,
+                  ),
+                  label: Text(_testingMic ? '说完点此停止' : '试录一句测收音'),
+                ),
+                if (_testMicPath != null && !_testingMic)
+                  OutlinedButton.icon(
+                    onPressed: () => widget.voice.playRecording(_testMicPath!),
+                    icon: const Icon(Icons.play_arrow_rounded, size: 18),
+                    label: const Text('回放放大后人声'),
+                  ),
+              ],
+            ),
+            if (_testMicStatus != null) ...[
+              const SizedBox(height: 8),
+              Text(_testMicStatus!, style: const TextStyle(fontSize: 12.5)),
+            ],
+          ],
+        ),
+      ),
+    ];
+  }
+
+  List<Widget> _buildAppearanceSection(ColorScheme cs) {
+    return [
+      const Text(
+        '🎨 外观主题（首页顶栏点 🎨 也可一键切换）',
+        style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+      ),
+      const SizedBox(height: 10),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: AppThemes.all.map((th) {
+          final selected = th.id == _themeId;
+          return ChoiceChip(
+            selected: selected,
+            avatar: CircleAvatar(backgroundColor: th.dotColor, radius: 7),
+            label: Text(th.name),
+            onSelected: (_) {
+              FeedbackService.instance.select();
+              setState(() => _themeId = th.id);
+            },
+          );
+        }).toList(),
+      ),
+      const SizedBox(height: 16),
+      const Text(
+        '✨ 背景底纹图案',
+        style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+      ),
+      const SizedBox(height: 8),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: PatternedBackground.options.map((opt) {
+          return ChoiceChip(
+            selected: _backgroundPattern == opt.id,
+            label: Text(opt.label),
+            onSelected: (_) {
+              FeedbackService.instance.select();
+              setState(() => _backgroundPattern = opt.id);
+            },
+          );
+        }).toList(),
+      ),
+      const Divider(height: 28),
+      const Text(
+        '📳 触感与音效独立开关',
+        style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+      ),
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('📳 外部界面震动触感'),
+        subtitle: const Text('控制主线课程、底部栏、教材与设置等外部点击震动'),
+        value: _enableHaptics,
+        onChanged: (v) {
+          setState(() => _enableHaptics = v);
+          if (v) FeedbackService.instance.tap(forceHaptic: true);
+        },
+      ),
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('📳 学习内操作震动触感'),
+        subtitle: const Text('控制点卡片慢读、单点单词、下一题/跳过、拼写与录音答题震动'),
+        value: _enableInternalHaptics,
+        onChanged: (v) {
+          setState(() => _enableInternalHaptics = v);
+          if (v) FeedbackService.instance.innerTap(forceHaptic: true);
+        },
+      ),
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('👆 外部界面点击提示音'),
+        subtitle: const Text('控制主线卡片、标签栏与普通按钮的自研极轻点击声'),
+        value: _enableUiClickSound,
+        onChanged: (v) {
+          setState(() => _enableUiClickSound = v);
+          if (v) FeedbackService.instance.tap(forceSound: true);
+        },
+      ),
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('🔔 学习内录音、过关与游戏语音音效'),
+        subtitle: const Text('控制录音叮、过关音效及闯关游戏离线卡通嘲讽配音'),
+        value: _enableSoundEffects,
+        onChanged: (v) {
+          setState(() => _enableSoundEffects = v);
+          if (v) FeedbackService.instance.correct(forceSound: true);
+        },
+      ),
+    ];
+  }
+
+  List<Widget> _buildSyncBackupSection(ColorScheme cs) {
+    return [
+      const Text(
+        '📡 同一 Wi-Fi 平板 ↔ iPhone 一键双向同步',
+        style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+      ),
+      const SizedBox(height: 8),
+      Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: const Color(0xFFEAFBF0),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: const Color(0xFF28C76F).withValues(alpha: 0.5),
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              '两台设备连同一 Wi-Fi：同时打开 App 即自动同步；也可手动扫描或输入对方 IP 直连合并！',
+              style: TextStyle(fontSize: 12.5, color: Colors.black87),
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 10,
+              runSpacing: 8,
+              children: [
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: _lanHosting
+                        ? Colors.redAccent
+                        : const Color(0xFF28C76F),
+                  ),
+                  onPressed: _toggleLanHost,
+                  icon: Icon(
+                    _lanHosting ? Icons.stop_rounded : Icons.wifi_tethering_rounded,
+                    size: 18,
+                  ),
+                  label: Text(
+                    _lanHosting ? '停止等待 (${_myWifiIp ?? ""})' : '1. 开启本机等待同步',
+                  ),
+                ),
+                FilledButton.tonalIcon(
+                  onPressed:
+                      (_lanScanning || _lanSyncing) ? null : _scanAndSyncPeers,
+                  icon: const Icon(Icons.radar_rounded, size: 18),
+                  label: Text(_lanScanning ? '搜索中...' : '2. 扫描附近设备'),
+                ),
+              ],
+            ),
+            if (_peers.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              for (final p in _peers)
+                Card(
+                  margin: const EdgeInsets.only(bottom: 6),
+                  child: ListTile(
+                    dense: true,
+                    leading: const Icon(
+                      Icons.devices_rounded,
+                      color: Color(0xFF1E9E54),
+                    ),
+                    title: Text(
+                      p.deviceName,
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    subtitle: Text('IP: ${p.ip}'),
+                    trailing: FilledButton(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: const Color(0xFF28C76F),
+                      ),
+                      onPressed: _lanSyncing ? null : () => _syncWithIp(p.ip),
+                      child: const Text('立即同步'),
+                    ),
+                  ),
+                ),
+            ],
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _lanIpCtrl,
+                    decoration: const InputDecoration(
+                      hintText: '也可直接输入对方 IP（如 192.168.1.8）',
+                      isDense: true,
+                      filled: true,
+                      fillColor: Colors.white,
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                OutlinedButton(
+                  onPressed:
+                      _lanSyncing ? null : () => _syncWithIp(_lanIpCtrl.text),
+                  child: const Text('IP直连同步'),
+                ),
+              ],
+            ),
+            if (_lanStatusMsg != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                _lanStatusMsg!,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFF1E9E54),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+      const SizedBox(height: 14),
+      Row(
+        children: [
+          Expanded(
+            child: OutlinedButton.icon(
+              onPressed: () async {
+                final token = widget.storage.exportQuickSyncToken();
+                await Clipboard.setData(ClipboardData(text: token));
+                if (!mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('📋 已复制同步口令（含双Key与进度），可发到另一台设备粘贴导入！'),
+                  ),
+                );
+              },
+              icon: const Icon(Icons.copy_all_rounded, size: 18),
+              label: const Text('复制同步口令'),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: OutlinedButton.icon(
+              onPressed: () async {
+                final clip = await Clipboard.getData('text/plain');
+                final ok = await widget.storage
+                    .importQuickSyncToken(clip?.text ?? '');
+                if (ok) await widget.onBackupRestored();
+                if (!mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      ok ? '🎉 已从剪贴板口令秒速同步配置与进度！' : '剪贴板中未检测到有效的开口说同步口令',
+                    ),
+                  ),
+                );
+              },
+              icon: const Icon(Icons.content_paste_go_rounded, size: 18),
+              label: const Text('粘贴导入口令'),
+            ),
+          ),
+        ],
+      ),
+      const Divider(height: 28),
+      const Text(
+        '📦 离线文件备份迁移（ZIP 单文件）',
+        style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+      ),
+      const SizedBox(height: 6),
+      Text(
+        '打包全部打卡日历、180 天进度、遗忘曲线卡片、错题本和语料本为 1 个 .zip 文件。',
+        style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant),
+      ),
+      CheckboxListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const Text(
+          '导出时同时包含我的 API Key（仅限自己换机时勾选）',
+          style: TextStyle(fontSize: 13),
+        ),
+        value: _exportIncludeKeys,
+        onChanged: (v) => setState(() => _exportIncludeKeys = v ?? false),
+      ),
+      Row(
+        children: [
+          Expanded(
+            child: FilledButton.tonalIcon(
+              onPressed: _busyBackup ? null : _exportZip,
+              icon: const Icon(Icons.upload_file_rounded),
+              label: const Text('导出备份 (.zip)'),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: OutlinedButton.icon(
+              onPressed: _busyBackup ? null : _importZip,
+              icon: const Icon(Icons.download_rounded),
+              label: const Text('导入恢复 (.zip)'),
+            ),
+          ),
+        ],
+      ),
+    ];
+  }
+
+  List<Widget> _buildApiSection(ColorScheme cs) {
+    return [
+      const Text(
+        '🤖 DeepSeek 大模型配置',
+        style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+      ),
+      const SizedBox(height: 10),
+      TextField(
+        controller: _baseUrlCtrl,
+        decoration: const InputDecoration(
+          labelText: 'AI 接口地址',
+          border: OutlineInputBorder(),
+        ),
+      ),
+      const SizedBox(height: 10),
+      TextField(
+        controller: _modelCtrl,
+        decoration: const InputDecoration(
+          labelText: '模型名称',
+          border: OutlineInputBorder(),
+        ),
+      ),
+      const SizedBox(height: 10),
+      TextField(
+        controller: _apiKeyCtrl,
+        obscureText: _obscureLlmKey,
+        decoration: InputDecoration(
+          labelText: 'DeepSeek API Key',
+          border: const OutlineInputBorder(),
+          suffixIcon: IconButton(
+            icon: Icon(_obscureLlmKey ? Icons.visibility_off : Icons.visibility),
+            onPressed: () => setState(() => _obscureLlmKey = !_obscureLlmKey),
+          ),
+        ),
+      ),
+      const SizedBox(height: 20),
+      const Text(
+        '🎙️ 语音识别配置（强烈推荐 Groq 满血 Whisper）',
+        style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+      ),
+      const SizedBox(height: 8),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          ActionChip(
+            label: const Text('⚡ Groq 免费满血 Whisper（推荐）'),
+            onPressed: () => setState(() {
+              _sttUrlCtrl.text =
+                  'https://api.groq.com/openai/v1/audio/transcriptions';
+              _sttModelCtrl.text = 'whisper-large-v3-turbo';
+            }),
+          ),
+          ActionChip(
+            label: const Text('硅基流动 SenseVoice'),
+            onPressed: () => setState(() {
+              _sttUrlCtrl.text =
+                  'https://api.siliconflow.cn/v1/audio/transcriptions';
+              _sttModelCtrl.text = 'FunAudioLLM/SenseVoiceSmall';
+            }),
+          ),
+        ],
+      ),
+      const SizedBox(height: 10),
+      TextField(
+        controller: _sttUrlCtrl,
+        decoration: const InputDecoration(
+          labelText: '语音识别接口地址',
+          border: OutlineInputBorder(),
+        ),
+      ),
+      const SizedBox(height: 10),
+      TextField(
+        controller: _sttModelCtrl,
+        decoration: const InputDecoration(
+          labelText: '语音识别模型',
+          border: OutlineInputBorder(),
+        ),
+      ),
+      const SizedBox(height: 10),
+      TextField(
+        controller: _sttKeyCtrl,
+        obscureText: _obscureSttKey,
+        decoration: InputDecoration(
+          labelText: '语音识别 API Key（粘贴你的 Groq Key）',
+          border: const OutlineInputBorder(),
+          suffixIcon: IconButton(
+            icon: Icon(_obscureSttKey ? Icons.visibility_off : Icons.visibility),
+            onPressed: () => setState(() => _obscureSttKey = !_obscureSttKey),
+          ),
+        ),
+      ),
+    ];
+  }
+
+  List<Widget> _buildChangelogSection(ColorScheme cs) {
+    const logs = [
+      (
+        'V6.0.0',
+        '2026-12-27',
+        '3D 趣味闯关游戏、今日任务打卡日历与设置分组重构',
+        [
+          '新增两款 3D 高清插画复习游戏：「警匪极速追击」（大地图沿马路跑、警察/小偷双角色、道具连击、被抓重来）与「词汇打地鼠」（木牌零遮挡、3命制、失败三只地鼠齐钻洞吐舌嘲讽）',
+          '内置 10 条原创离线卡通人声嘲讽与通关配音包；三款游戏选对均即时朗读英文单词巩固记忆',
+          '配对消消乐锁定仅考察已学与今日单词，移除旧版冗余小剧场',
+          '首页新增「今日任务」动态卡片（实际新词/复习词数 + 任意自定义学习时长环）及点击 🔥 展开的「连续学习打卡」月历明细',
+          '彻底修复每日提醒在正在学习或今日已打卡时仍误弹的 Bug',
+          '设置页重构为 6 大分组子菜单，新增本地新词英汉双语朗读开关与版本更新记录页',
+        ],
+      ),
+      (
+        'V5.0.0',
+        '2026-12-26',
+        '180 天全量扩容、遗忘曲线记忆唤醒与双平台云构建',
+        [
+          '修复第 11 天后对话重复问题，全量扩充 180 天课程至每日 8 词 + 2 段独立实战对话',
+          '上线艾宾浩斯遗忘曲线（Lv.0~Lv.5），支持课前旧词热身、AI 双模式加练与记忆唤醒专场',
+          '接入 Codemagic + GitHub Actions 双平台构建流程（Android APK + iOS IPA）',
+        ],
+      ),
+      (
+        'V4.8.1',
+        '2026-12-25',
+        '本地 11 位真人音色全开放 & 实战多角度问答升级',
+        [
+          '解锁 Kokoro-82M 本地全部 11 位男女/英美真人神经网络音色，支持一键试听切换',
+          '实战中心升级为 6 步造句拓展 + 多角度情景问答，支持 AI 换新题',
+        ],
+      ),
+      (
+        'V4.5 - V4.7',
+        '2026-12-24',
+        '自研极轻音效、同 Wi-Fi 自动双向同步与零卡顿优化',
+        [
+          '自研现代极轻点击音与轻柔录音提示音，内外触感与音效全面独立开关',
+          '支持同一 Wi-Fi 下手机与平板打开即自动双向合并学习进度',
+          '拼写提示巩固、单点任意单词朗读，语音合成移入后台线程彻底消除切换卡顿',
+        ],
+      ),
+    ];
+
+    return [
+      for (final log in logs)
+        Container(
+          margin: const EdgeInsets.only(bottom: 12),
+          padding: const EdgeInsets.all(15),
+          decoration: BoxDecoration(
+            color: cs.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(
+              color: log.$1 == 'V6.0.0'
+                  ? const Color(0xFF28C76F).withValues(alpha: 0.65)
+                  : cs.outlineVariant.withValues(alpha: 0.5),
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: log.$1 == 'V6.0.0'
+                          ? const Color(0xFF28C76F)
+                          : cs.primaryContainer,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      log.$1,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w900,
+                        fontSize: 12,
+                        color: log.$1 == 'V6.0.0'
+                            ? Colors.white
+                            : cs.onPrimaryContainer,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    log.$2,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: cs.onSurfaceVariant,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                log.$3,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 14.5,
+                ),
+              ),
+              const SizedBox(height: 8),
+              for (final b in log.$4)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 5),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        '• ',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w900,
+                          color: Color(0xFF28C76F),
+                        ),
+                      ),
+                      Expanded(
+                        child: Text(
+                          b,
+                          style: TextStyle(
+                            fontSize: 13,
+                            height: 1.4,
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+    ];
   }
 }
