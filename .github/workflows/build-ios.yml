@@ -14,9 +14,9 @@ permissions:
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
-  RELEASE_TAG: v6.0.0
-  IPA_NAME: 开口说-iOS-v6.0.0.ipa
-  APK_NAME: 开口说-Android-v6.0.0.apk
+  RELEASE_TAG: v6.1.0
+  IPA_NAME: 开口说-iOS-v6.1.0.ipa
+  APK_NAME: 开口说-Android-v6.1.0.apk
 
 jobs:
   check-needed:
@@ -50,6 +50,19 @@ jobs:
             echo "should_build_apk=true" >> $GITHUB_OUTPUT
           fi
 
+      - name: Scrub third-party app names from historical Release notes
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          for TAG in $(gh release list --repo "${{ github.repository }}" --limit 30 --json tagName --jq '.[].tagName'); do
+            BODY=$(gh release view "$TAG" --repo "${{ github.repository }}" --json body --jq '.body' || true)
+            if echo "$BODY" | grep -Eqi "流利说|多邻国|FastTalk|FreeTalk|FreeLingo|Liulishuo"; then
+              CLEAN=$(echo "$BODY" | sed -E 's/流利说|多邻国|FastTalk|FreeTalk|FreeLingo|Liulishuo/开口说/gi')
+              gh release edit "$TAG" --repo "${{ github.repository }}" --notes "$CLEAN" || true
+              echo "Cleaned historical release notes for $TAG"
+            fi
+          done
+
   build-ipa:
     needs: check-needed
     if: needs.check-needed.outputs.should_build_ipa == 'true'
@@ -72,7 +85,7 @@ jobs:
       - name: Build Unsigned Release iOS App
         run: |
           set -o pipefail
-          if ! flutter build ios --release --no-codesign --build-name=6.0.0 --build-number=32 2>&1 | tee build.log; then
+          if ! flutter build ios --release --no-codesign --build-name=6.1.0 --build-number=33 2>&1 | tee build.log; then
             echo "### Flutter iOS 编译错误明细" >> $GITHUB_STEP_SUMMARY
             echo '```text' >> $GITHUB_STEP_SUMMARY
             grep -E "Error:|error:|fatal error:" build.log | head -n 50 >> $GITHUB_STEP_SUMMARY || tail -n 60 build.log >> $GITHUB_STEP_SUMMARY
@@ -92,17 +105,17 @@ jobs:
       - name: Upload IPA to Actions Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: echopop-ios-v6.0.0-ipa
-          path: dist/开口说-iOS-v6.0.0.ipa
+          name: echopop-ios-v6.1.0-ipa
+          path: dist/开口说-iOS-v6.1.0.ipa
           if-no-files-found: error
 
       - name: Publish iOS IPA to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v6.0.0
-          name: "开口说 EchoPop V6.0.0 (iOS IPA + Android APK 双端直装)"
-          body: "iPhone / iPad 下载 `开口说-iOS-v6.0.0.ipa`（万能签/全能签本地签名），安卓平板/手机下载 `开口说-Android-v6.0.0.apk` 直接安装。V6.0.0 里程碑升级：上线两款 3D 高清精绘复习游戏「警匪极速追击」与「词汇打地鼠」并内置 10 条离线卡通人声嘲讽配音、消消乐锁定仅出已学词且三款游戏选对即读英文、首页新增动态「今日任务」与「连续学习打卡」月历、彻底修复每日提醒误报 Bug、设置页重构为 6 大分组子菜单并新增本地英汉双语朗读开关与版本更新记录！"
-          files: dist/开口说-iOS-v6.0.0.ipa
+          tag_name: v6.1.0
+          name: "开口说 EchoPop V6.1.0 (iOS IPA + Android APK 双端直装)"
+          body: "iPhone / iPad 下载 `开口说-iOS-v6.1.0.ipa`（万能签/全能签本地签名），安卓平板/手机下载 `开口说-Android-v6.1.0.apk` 直接安装。V6.1.0 重磅升级：底部新增独立「游戏大厅」导航栏与全部 7 款 3D 实景海报封面、上线 4 款全新物理益智游戏（词塔弹弓/词汇果切/词箱归位/天降接词）及 3D 立体消消乐、学习时长前台实时刷新、合并顶部唯一 🔥 连续+累计打卡月历、任意复习重学均计入今日打卡、新增独立「自由复习中心」（昨天/指定范围/全词打乱随机/遗忘曲线）！"
+          files: dist/开口说-iOS-v6.1.0.ipa
           overwrite_files: true
 
   build-apk:
@@ -132,7 +145,7 @@ jobs:
 
       - name: Build Release Android APK
         run: |
-          flutter build apk --release --build-name=6.0.0 --build-number=32
+          flutter build apk --release --build-name=6.1.0 --build-number=33
           mkdir -p dist
           cp build/app/outputs/flutter-apk/app-release.apk "dist/$APK_NAME"
           ls -lh "dist/$APK_NAME"
@@ -140,14 +153,14 @@ jobs:
       - name: Upload APK to Actions Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: echopop-android-v6.0.0-apk
-          path: dist/开口说-Android-v6.0.0.apk
+          name: echopop-android-v6.1.0-apk
+          path: dist/开口说-Android-v6.1.0.apk
           if-no-files-found: error
 
       - name: Publish Android APK to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v6.0.0
-          name: "开口说 EchoPop V6.0.0 (iOS IPA + Android APK 双端直装)"
-          files: dist/开口说-Android-v6.0.0.apk
+          tag_name: v6.1.0
+          name: "开口说 EchoPop V6.1.0 (iOS IPA + Android APK 双端直装)"
+          files: dist/开口说-Android-v6.1.0.apk
           overwrite_files: true

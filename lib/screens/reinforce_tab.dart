@@ -13,7 +13,7 @@ import '../services/feedback_service.dart';
 import '../services/storage_service.dart';
 import '../services/voice_service.dart';
 import '../widgets/patterned_background.dart';
-import 'fun_games_v6.dart';
+import 'free_review_screen.dart';
 import 'review_tab.dart';
 import 'stage_player_screen.dart';
 
@@ -249,6 +249,25 @@ class _ReinforceTabState extends State<ReinforceTab> {
     return result;
   }
 
+  void _openFreeReviewCenter() {
+    FeedbackService.instance.select();
+    Navigator.of(context)
+        .push(
+          MaterialPageRoute(
+            builder: (_) => FreeReviewCenterScreen(
+              activeBook: widget.activeBook,
+              activeLesson: _lesson,
+              storage: widget.storage,
+              voice: widget.voice,
+              onDataChanged: widget.onDataChanged,
+            ),
+          ),
+        )
+        .then((_) {
+          if (mounted) setState(() {});
+        });
+  }
+
   void _openMemoryWakeup() {
     FeedbackService.instance.select();
     Navigator.of(context)
@@ -348,58 +367,6 @@ class _ReinforceTabState extends State<ReinforceTab> {
             await widget.storage.recordDailyActivity(
               addGames: 1,
               addReviewedWords: words.length.clamp(1, 6),
-            );
-            widget.onDataChanged();
-          },
-        ),
-      ),
-    );
-  }
-
-  void _openPoliceChaseGame() {
-    FeedbackService.instance.select();
-    final words = _collectActiveAndLearnedWords();
-    if (words.length < 4) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('请先完成至少 1 课学习，攒够已学词汇后再来挑战警匪追击哦！')),
-      );
-      return;
-    }
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => PoliceChaseGameScreen(
-          words: words,
-          voice: widget.voice,
-          onWin: (count) async {
-            await widget.storage.recordDailyActivity(
-              addGames: 1,
-              addReviewedWords: count,
-            );
-            widget.onDataChanged();
-          },
-        ),
-      ),
-    );
-  }
-
-  void _openWhackAMoleGame() {
-    FeedbackService.instance.select();
-    final words = _collectActiveAndLearnedWords();
-    if (words.length < 3) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('请先完成至少 1 课学习，攒够已学词汇后再来打地鼠哦！')),
-      );
-      return;
-    }
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => WhackAMoleGameScreen(
-          words: words,
-          voice: widget.voice,
-          onWin: (count) async {
-            await widget.storage.recordDailyActivity(
-              addGames: 1,
-              addReviewedWords: count,
             );
             widget.onDataChanged();
           },
@@ -541,6 +508,67 @@ class _ReinforceTabState extends State<ReinforceTab> {
                 ),
               ),
             ),
+            const SizedBox(height: 12),
+
+            // V6.1 Dedicated Free Review Center Banner (Yesterday / Custom Lessons / Random All / SRS)
+            InkWell(
+              borderRadius: BorderRadius.circular(20),
+              onTap: _openFreeReviewCenter,
+              child: Container(
+                padding: const EdgeInsets.all(15),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [Color(0xFF0284C7), Color(0xFF38BDF8)],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 46,
+                      height: 46,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.22),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: const Text('🔄', style: TextStyle(fontSize: 23)),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            '自由复习中心 · 随心选词抽查',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            '支持「只复习昨天」·「自选以前课程」·「全部已学词打乱随机」',
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.92),
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Icon(
+                      Icons.arrow_forward_ios_rounded,
+                      color: Colors.white,
+                      size: 16,
+                    ),
+                  ],
+                ),
+              ),
+            ),
             const SizedBox(height: 16),
 
             // 开口说精选：马卡龙四宫格 Bento Grid!
@@ -596,45 +624,7 @@ class _ReinforceTabState extends State<ReinforceTab> {
                 ),
               ],
             ),
-
-            const SizedBox(height: 26),
-            const Text(
-              '🎮 趣味开口特训（边玩边练反应力）',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
-            ),
-            const SizedBox(height: 12),
-
-            // Fun Game 1: 🚔 警匪极速追击 (2.5D HD Town Map)
-            _buildFunGameBanner(
-              emoji: '🚔',
-              title: '警匪极速追击（2.5D 小镇大地图）',
-              subtitle: '仅考已学与今日词！可切换警察/小偷双角色，连对触发自行车狂飙，答错被抓触发卡通嘲讽并重来！',
-              color1: const Color(0xFF0EA5E9),
-              color2: const Color(0xFF38BDF8),
-              onTap: _openPoliceChaseGame,
-            ),
-            const SizedBox(height: 12),
-
-            // Fun Game 2: 🔨 词汇打地鼠 (3D Sunny Meadow)
-            _buildFunGameBanner(
-              emoji: '🔨',
-              title: '词汇打地鼠（3D 阳光草坪 · 3命制）',
-              subtitle: '看中文精准敲击对应英文地鼠，点对立刻读发音！失误满 3 次三只地鼠齐钻洞吐舌嘲讽重来！',
-              color1: const Color(0xFFF59E0B),
-              color2: const Color(0xFFFBBF24),
-              onTap: _openWhackAMoleGame,
-            ),
-            const SizedBox(height: 12),
-
-            // Fun Game 3: 6-Card Bilingual Match Madness (Locked to learned words only!)
-            _buildFunGameBanner(
-              emoji: '🃏',
-              title: '中英配对消消乐（锁定已学词）',
-              subtitle: '只出今天和之前学过的单词！左列点英文 → 右列找中文配对消除，选对即刻朗读巩固记忆！',
-              color1: const Color(0xFF10B981),
-              color2: const Color(0xFF34D399),
-              onTap: _openMatchCardGame,
-            ),
+            const SizedBox(height: 20),
           ],
         ),
       ),

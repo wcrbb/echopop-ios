@@ -35,6 +35,7 @@ class StorageService {
   static const _keyAppendedUnitsPrefix = 'appended_units_v41_';
   static const _keyMemoryCardsV5 = 'memory_cards_srs_v5';
   static const _keyDailyLogsV6 = 'daily_study_logs_v6';
+  static const _keyDailyWordsV61 = 'daily_studied_words_v61';
 
   SharedPreferences? _prefs;
   Map<int, LessonStage> _curatedStages = {};
@@ -1240,6 +1241,55 @@ class StorageService {
     return (sec / 60).floor();
   }
 
+  int getTotalStudiedDays() {
+    final allDates = <String>{...getStreakDates()};
+    for (final e in getAllDailyLogs().entries) {
+      if (e.value.studySeconds >= 30 ||
+          e.value.newWordsCount > 0 ||
+          e.value.reviewedWordsCount > 0 ||
+          e.value.lessonsCompleted > 0 ||
+          e.value.gamesPlayed > 0) {
+        allDates.add(e.key);
+      }
+    }
+    return allDates.length;
+  }
+
+  Map<String, List<String>> getDailyStudiedWordsMap() {
+    final raw = _prefs?.getString(_keyDailyWordsV61);
+    if (raw == null || raw.isEmpty) return {};
+    try {
+      final map = jsonDecode(raw) as Map<String, dynamic>;
+      return {
+        for (final e in map.entries)
+          if (e.value is List)
+            e.key: (e.value as List).map((x) => x.toString()).toList(),
+      };
+    } catch (_) {
+      return {};
+    }
+  }
+
+  Future<void> recordWordsStudiedToday(Iterable<String> words) async {
+    final todayKey = formatDateKey(DateTime.now());
+    final map = getDailyStudiedWordsMap();
+    final set = <String>{...(map[todayKey] ?? const [])};
+    bool changed = false;
+    for (final w in words) {
+      final clean = w.trim().toLowerCase();
+      if (clean.isNotEmpty && set.add(clean)) changed = true;
+    }
+    if (changed) {
+      map[todayKey] = set.toList();
+      await _prefs?.setString(_keyDailyWordsV61, jsonEncode(map));
+    }
+  }
+
+  List<String> getWordsStudiedOnDate(DateTime date) {
+    final key = formatDateKey(date);
+    return getDailyStudiedWordsMap()[key] ?? const [];
+  }
+
   Future<void> recordDailyActivity({
     int addSeconds = 0,
     int addNewWords = 0,
@@ -1250,16 +1300,21 @@ class StorageService {
     final todayKey = formatDateKey(DateTime.now());
     final all = getAllDailyLogs();
     final cur = all[todayKey] ?? DailyStudyLog(dateKey: todayKey);
+    final updatedSeconds = cur.studySeconds + addSeconds;
     all[todayKey] = DailyStudyLog(
       dateKey: todayKey,
-      studySeconds: cur.studySeconds + addSeconds,
+      studySeconds: updatedSeconds,
       newWordsCount: cur.newWordsCount + addNewWords,
       reviewedWordsCount: cur.reviewedWordsCount + addReviewedWords,
       lessonsCompleted: cur.lessonsCompleted + addLessons,
       gamesPlayed: cur.gamesPlayed + addGames,
     );
     await _saveAllDailyLogs(all);
-    if (addNewWords > 0 || addReviewedWords > 0 || addLessons > 0 || addGames > 0) {
+    if (updatedSeconds >= 60 ||
+        addNewWords > 0 ||
+        addReviewedWords > 0 ||
+        addLessons > 0 ||
+        addGames > 0) {
       await recordStudyToday();
     }
   }

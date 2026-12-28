@@ -27,6 +27,8 @@ class LearnTab extends StatefulWidget {
   final DictionaryService dictionary;
   final VoidCallback onDataChanged;
   final VoidCallback onOpenCourseSwitcher;
+  final VoidCallback? onOpenCheckInCalendar;
+  final VoidCallback? onOpenFreeReview;
   final void Function(CourseLesson studiedLesson) onLessonStudied;
   final Future<void> Function(CourseUnit newUnit) onNextUnitGenerated;
 
@@ -40,6 +42,8 @@ class LearnTab extends StatefulWidget {
     required this.dictionary,
     required this.onDataChanged,
     required this.onOpenCourseSwitcher,
+    this.onOpenCheckInCalendar,
+    this.onOpenFreeReview,
     required this.onLessonStudied,
     required this.onNextUnitGenerated,
   });
@@ -128,6 +132,7 @@ class _LearnTabState extends State<LearnTab> {
     }
 
     FeedbackService.instance.select();
+    widget.storage.recordStudyToday();
     widget.onLessonStudied(lesson);
     final nextLesson = _findLessonAfter(lesson);
 
@@ -151,6 +156,9 @@ class _LearnTabState extends State<LearnTab> {
               addLessons: 1,
               addNewWords: lesson.words.length,
             );
+            widget.storage.recordWordsStudiedToday(
+              lesson.words.map((w) => w.word),
+            );
             widget.onLessonStudied(lesson);
             widget.onDataChanged();
           },
@@ -169,6 +177,7 @@ class _LearnTabState extends State<LearnTab> {
     DialogueScript packDialogue,
   ) async {
     FeedbackService.instance.select();
+    widget.storage.recordStudyToday();
     widget.onLessonStudied(lesson);
     await Navigator.of(context).push(
       MaterialPageRoute(
@@ -189,6 +198,9 @@ class _LearnTabState extends State<LearnTab> {
             widget.storage.recordDailyActivity(
               addLessons: 1,
               addNewWords: lesson.words.length,
+            );
+            widget.storage.recordWordsStudiedToday(
+              lesson.words.map((w) => w.word),
             );
             widget.onLessonStudied(lesson);
             widget.onDataChanged();
@@ -408,42 +420,6 @@ class _LearnTabState extends State<LearnTab> {
                                 ),
                               ],
                             ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      InkWell(
-                        borderRadius: BorderRadius.circular(999),
-                        onTap: () {
-                          FeedbackService.instance.select();
-                          _showCheckInCalendarSheet(context);
-                        },
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 7,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFFFF3E0),
-                            borderRadius: BorderRadius.circular(999),
-                            border: Border.all(
-                              color: const Color(0xFFFFB74D),
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Text('🔥', style: TextStyle(fontSize: 14)),
-                              const SizedBox(width: 4),
-                              Text(
-                                '${widget.storage.getCurrentStreak()}天',
-                                style: const TextStyle(
-                                  color: Color(0xFFE65100),
-                                  fontWeight: FontWeight.w900,
-                                  fontSize: 13.5,
-                                ),
-                              ),
-                            ],
                           ),
                         ),
                       ),
@@ -1023,16 +999,23 @@ class _LearnTabState extends State<LearnTab> {
                           color: cs.onSurfaceVariant,
                         ),
                       ),
-                      Text(
-                        dueReviewCount > 0
-                            ? '待复习 $dueReviewCount 词（已复习 ${todayLog.reviewedWordsCount}）'
-                            : '今日复习已完成（${todayLog.reviewedWordsCount} 词）',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                          color: dueReviewCount > 0
-                              ? const Color(0xFFD97706)
-                              : const Color(0xFF1B8A4B),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: () {
+                          FeedbackService.instance.select();
+                          widget.onOpenFreeReview?.call();
+                        },
+                        child: Text(
+                          dueReviewCount > 0
+                              ? '待复习 $dueReviewCount 词（点此去复习 →）'
+                              : '今日已复习 ${todayLog.reviewedWordsCount} 词（去自由复习 →）',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: dueReviewCount > 0
+                                ? const Color(0xFFD97706)
+                                : const Color(0xFF1B8A4B),
+                          ),
                         ),
                       ),
                     ],
@@ -1045,7 +1028,11 @@ class _LearnTabState extends State<LearnTab> {
               borderRadius: BorderRadius.circular(999),
               onTap: () {
                 FeedbackService.instance.select();
-                _showCheckInCalendarSheet(context);
+                if (widget.onOpenCheckInCalendar != null) {
+                  widget.onOpenCheckInCalendar!();
+                } else {
+                  _showCheckInCalendarSheet(context);
+                }
               },
               child: SizedBox(
                 width: 54,
