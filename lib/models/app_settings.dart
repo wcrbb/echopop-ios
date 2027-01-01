@@ -30,6 +30,11 @@ class AppSettings {
   // V6.0 Daily Goal & Offline Bilingual Word Audio
   final int dailyGoalMinutes; // Any custom target minutes (e.g. 5..180)
   final bool enableBilingualWordAudio;
+  // V6.2 4-Engine Speech Recognition Selector (each engine saves its own key independently!)
+  final String sttProvider; // 'local_sherpa' | 'aliyun' | 'groq' | 'siliconflow'
+  final String aliyunSttApiKey;
+  final String groqSttApiKey;
+  final String siliconflowSttApiKey;
 
   const AppSettings({
     this.apiBaseUrl = 'https://api.deepseek.com/v1',
@@ -60,11 +65,35 @@ class AppSettings {
     this.reminderCount = 2,
     this.reminderSmartStop = true,
     this.dailyGoalMinutes = 20,
-    this.enableBilingualWordAudio = false,
+    this.enableBilingualWordAudio = true,
+    this.sttProvider = 'local_sherpa',
+    this.aliyunSttApiKey = '',
+    this.groqSttApiKey = '',
+    this.siliconflowSttApiKey = '',
   });
 
   bool get hasApiKey => apiKey.trim().isNotEmpty;
-  bool get hasSttKey => sttApiKey.trim().isNotEmpty;
+  bool get hasSttKey =>
+      sttProvider == 'local_sherpa' ||
+      activeCloudSttKey.isNotEmpty ||
+      sttApiKey.trim().isNotEmpty;
+
+  String get activeCloudSttKey {
+    switch (sttProvider) {
+      case 'aliyun':
+        return aliyunSttApiKey.trim();
+      case 'groq':
+        return groqSttApiKey.trim().isNotEmpty
+            ? groqSttApiKey.trim()
+            : sttApiKey.trim();
+      case 'siliconflow':
+        return siliconflowSttApiKey.trim().isNotEmpty
+            ? siliconflowSttApiKey.trim()
+            : sttApiKey.trim();
+      default:
+        return sttApiKey.trim();
+    }
+  }
   bool get isHardMode => difficultyMode == 'hard';
   int get speakingPassThreshold {
     switch (speakingTolerance) {
@@ -108,6 +137,10 @@ class AppSettings {
     bool? reminderSmartStop,
     int? dailyGoalMinutes,
     bool? enableBilingualWordAudio,
+    String? sttProvider,
+    String? aliyunSttApiKey,
+    String? groqSttApiKey,
+    String? siliconflowSttApiKey,
   }) {
     return AppSettings(
       apiBaseUrl: apiBaseUrl ?? this.apiBaseUrl,
@@ -141,6 +174,10 @@ class AppSettings {
       dailyGoalMinutes: dailyGoalMinutes ?? this.dailyGoalMinutes,
       enableBilingualWordAudio:
           enableBilingualWordAudio ?? this.enableBilingualWordAudio,
+      sttProvider: sttProvider ?? this.sttProvider,
+      aliyunSttApiKey: aliyunSttApiKey ?? this.aliyunSttApiKey,
+      groqSttApiKey: groqSttApiKey ?? this.groqSttApiKey,
+      siliconflowSttApiKey: siliconflowSttApiKey ?? this.siliconflowSttApiKey,
     );
   }
 
@@ -174,6 +211,10 @@ class AppSettings {
         'reminderSmartStop': reminderSmartStop,
         'dailyGoalMinutes': dailyGoalMinutes,
         'enableBilingualWordAudio': enableBilingualWordAudio,
+        'sttProvider': sttProvider,
+        'aliyunSttApiKey': includeKeys ? aliyunSttApiKey : '',
+        'groqSttApiKey': includeKeys ? groqSttApiKey : '',
+        'siliconflowSttApiKey': includeKeys ? siliconflowSttApiKey : '',
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> json) {
@@ -211,7 +252,22 @@ class AppSettings {
       reminderSmartStop: json['reminderSmartStop'] as bool? ?? true,
       dailyGoalMinutes: (json['dailyGoalMinutes'] as int? ?? 20).clamp(1, 300),
       enableBilingualWordAudio:
-          json['enableBilingualWordAudio'] as bool? ?? false,
+          json['enableBilingualWordAudio'] as bool? ?? true,
+      sttProvider: json['sttProvider'] as String? ??
+          ((json['sttApiKey'] as String? ?? '').trim().isNotEmpty
+              ? ((json['sttApiUrl'] as String? ?? '').contains('groq')
+                  ? 'groq'
+                  : 'siliconflow')
+              : 'local_sherpa'),
+      aliyunSttApiKey: json['aliyunSttApiKey'] as String? ?? '',
+      groqSttApiKey: (json['groqSttApiKey'] as String?) ??
+          ((json['sttApiUrl'] as String? ?? '').contains('groq')
+              ? (json['sttApiKey'] as String? ?? '')
+              : ''),
+      siliconflowSttApiKey: (json['siliconflowSttApiKey'] as String?) ??
+          ((json['sttApiUrl'] as String? ?? '').contains('siliconflow')
+              ? (json['sttApiKey'] as String? ?? '')
+              : ''),
     );
   }
 }

@@ -153,6 +153,72 @@ void _kokoroWorkerEntry(SendPort mainPort) {
   });
 }
 
+/// Background Worker Isolate for local offline Sherpa-ONNX Whisper-tiny.en ASR (~0.3s latency!).
+void _asrWorkerEntry(SendPort mainPort) {
+  final workerRx = ReceivePort();
+  mainPort.send(workerRx.sendPort);
+
+  sherpa.OfflineRecognizer? recognizer;
+
+  workerRx.listen((dynamic rawMsg) {
+    if (rawMsg is! Map) return;
+    final cmd = rawMsg['cmd'];
+    final id = rawMsg['id'] as int? ?? 0;
+
+    if (cmd == 'init') {
+      try {
+        sherpa.initBindings();
+        final cfg = sherpa.OfflineRecognizerConfig(
+          model: sherpa.OfflineModelConfig(
+            whisper: sherpa.OfflineWhisperModelConfig(
+              encoder: rawMsg['encoderPath'] as String,
+              decoder: rawMsg['decoderPath'] as String,
+              language: 'en',
+              task: 'transcribe',
+            ),
+            tokens: rawMsg['tokensPath'] as String,
+            modelType: 'whisper',
+            numThreads: 2,
+            debug: false,
+          ),
+        );
+        recognizer = sherpa.OfflineRecognizer(cfg);
+        mainPort.send({'id': id, 'ok': true});
+      } catch (e) {
+        recognizer = null;
+        mainPort.send({'id': id, 'ok': false, 'error': '$e'});
+      }
+      return;
+    }
+
+    if (cmd == 'decode') {
+      try {
+        if (recognizer == null) {
+          mainPort.send({'id': id, 'ok': false, 'error': 'not_ready'});
+          return;
+        }
+        final wavPath = rawMsg['wavPath'] as String;
+        final wave = sherpa.readWave(wavPath);
+        if (wave.samples.isEmpty) {
+          mainPort.send({'id': id, 'ok': true, 'text': ''});
+          return;
+        }
+        final stream = recognizer!.createStream();
+        stream.acceptWaveform(
+          samples: wave.samples,
+          sampleRate: wave.sampleRate,
+        );
+        recognizer!.decode(stream);
+        final text = recognizer!.getResult(stream).text.trim();
+        stream.free();
+        mainPort.send({'id': id, 'ok': true, 'text': text});
+      } catch (e) {
+        mainPort.send({'id': id, 'ok': false, 'error': '$e'});
+      }
+    }
+  });
+}
+
 class VoiceService {
   final FlutterTts _tts = FlutterTts();
   final AudioRecorder _recorder = AudioRecorder();
@@ -181,6 +247,23 @@ class VoiceService {
 
   bool get isKokoroReady => _kokoroWorkerPort != null && _kokoroInstalled;
   bool get isDownloadingKokoro => _downloadingKokoro;
+
+  // V6.2 Local Offline Sherpa-ONNX Whisper-tiny.en ASR (~0.3s instant scoring, 100% free & offline!)
+  static const List<String> localAsrPackUrls = [
+    'https://ghfast.top/https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-tiny.en.tar.bz2',
+    'https://gh-proxy.com/https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-tiny.en.tar.bz2',
+    'https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-tiny.en.tar.bz2',
+  ];
+  Isolate? _asrIsolate;
+  ReceivePort? _asrMainRx;
+  SendPort? _asrWorkerPort;
+  final Map<int, Completer<Map<String, dynamic>>> _asrPending = {};
+  int _asrSeq = 0;
+  bool _localAsrInstalled = false;
+  bool _downloadingLocalAsr = false;
+
+  bool get isLocalAsrReady => _asrWorkerPort != null && _localAsrInstalled;
+  bool get isDownloadingLocalAsr => _downloadingLocalAsr;
 
   // Diagnostics exposed for Settings -> Tablet Mic Self-Test
   int lastRawPeakPercent = 0;
@@ -262,6 +345,7 @@ class VoiceService {
       await _restoreLoudspeakerRoute();
       await _discoverNativeVoices();
       await _tryInitInstalledKokoro();
+      await _tryInitInstalledLocalAsr();
       _ttsReady = true;
     }
   }
@@ -633,13 +717,17 @@ class VoiceService {
     await _tts.speak(clean);
   }
 
-  /// V6.0 Offline Local Chinese Meaning Reader (system zh-CN TTS, zero network!)
+  /// V6.2 Offline Local Chinese Meaning Reader:
+  /// Strips ALL English part-of-speech prefixes (pron., excl., n., v., adj., adv., prep., etc.)
+  /// and stray ASCII letters so Chinese TTS ONLY speaks pure Chinese!
   Future<void> speakChinese(String cnText) async {
     final clean = cnText
         .replaceAll(RegExp(r'\([^)]*\)|（[^）]*）'), '')
+        .replaceAll(RegExp(r'\b[a-zA-Z]+\.\s*'), '')
+        .replaceAll(RegExp(r'[a-zA-Z0-9\.\-_~]+'), '')
         .split(RegExp(r'[；;、/，,]'))
-        .first
-        .trim();
+        .map((s) => s.trim())
+        .firstWhere((s) => s.isNotEmpty, orElse: () => '');
     if (clean.isEmpty) return;
     try {
       await init();
@@ -652,28 +740,27 @@ class VoiceService {
     } catch (_) {}
   }
 
-  /// V6.0 Local Bilingual Word Playback:
-  /// Plays English word via offline Kokoro-82M, then seamlessly speaks concise
-  /// offline Chinese meaning when [enableBilingualWordAudio] is enabled.
+  /// V6.2 Local Bilingual Word Playback:
+  /// Plays English word via offline Kokoro-82M, waits cleanly for completion,
+  /// then seamlessly speaks pure Chinese meaning when [enableBilingualWordAudio] is enabled.
   Future<void> speakWordBilingual(
     String enWord,
     String cnMeaning, {
     bool slow = false,
   }) async {
     final ticketBefore = _speakTicket + 1;
+    final completionFuture = _player.onPlayerComplete.first;
     await speak(enWord, slow: slow);
     if (!_latestSettings.enableBilingualWordAudio || cnMeaning.trim().isEmpty) {
       return;
     }
     try {
-      await _player.onPlayerComplete.first.timeout(
-        const Duration(milliseconds: 2200),
-      );
+      await completionFuture.timeout(const Duration(milliseconds: 2200));
     } catch (_) {
-      await Future.delayed(const Duration(milliseconds: 900));
+      await Future.delayed(const Duration(milliseconds: 700));
     }
     if (_speakTicket != ticketBefore) return;
-    await Future.delayed(const Duration(milliseconds: 120));
+    await Future.delayed(const Duration(milliseconds: 140));
     if (_speakTicket != ticketBefore) return;
     await speakChinese(cnMeaning);
   }
@@ -883,26 +970,258 @@ class VoiceService {
     await _player.play(DeviceFileSource(path));
   }
 
-  /// Calls Groq / OpenAI / SiliconFlow Whisper-compatible /audio/transcriptions.
-  Future<String> transcribeAudioCloud(
+  Future<Directory> _localAsrRootDir() async {
+    final doc = await getApplicationSupportDirectory();
+    return Directory('${doc.path}/sherpa_asr_whisper_tiny_en_v1');
+  }
+
+  Future<bool> _tryInitInstalledLocalAsr() async {
+    if (_asrWorkerPort != null && _localAsrInstalled) return true;
+    try {
+      final root = await _localAsrRootDir();
+      if (!root.existsSync()) return false;
+
+      String? encInt8, encFp32, decInt8, decFp32, tokensPath;
+      for (final entity in root.listSync(recursive: true)) {
+        if (entity is! File) continue;
+        final name = entity.path.replaceAll('\\', '/').split('/').last;
+        if (name.endsWith('encoder.int8.onnx')) encInt8 = entity.path;
+        if (name.endsWith('encoder.onnx') && !name.contains('int8')) {
+          encFp32 = entity.path;
+        }
+        if (name.endsWith('decoder.int8.onnx')) decInt8 = entity.path;
+        if (name.endsWith('decoder.onnx') && !name.contains('int8')) {
+          decFp32 = entity.path;
+        }
+        if (name.endsWith('tokens.txt')) tokensPath = entity.path;
+      }
+
+      final encoderPath = encInt8 ?? encFp32;
+      final decoderPath = decInt8 ?? decFp32;
+      if (encoderPath == null || decoderPath == null || tokensPath == null) {
+        return false;
+      }
+
+      final rx = ReceivePort();
+      final readyPort = Completer<SendPort>();
+      rx.listen((dynamic msg) {
+        if (msg is SendPort) {
+          if (!readyPort.isCompleted) readyPort.complete(msg);
+          return;
+        }
+        if (msg is Map) {
+          final id = msg['id'] as int?;
+          if (id != null && _asrPending.containsKey(id)) {
+            _asrPending.remove(id)!.complete(Map<String, dynamic>.from(msg));
+          }
+        }
+      });
+
+      _asrMainRx?.close();
+      _asrIsolate?.kill(priority: Isolate.immediate);
+      _asrMainRx = rx;
+      _asrIsolate = await Isolate.spawn(_asrWorkerEntry, rx.sendPort);
+      final workerPort =
+          await readyPort.future.timeout(const Duration(seconds: 10));
+
+      final initId = ++_asrSeq;
+      final initDone = Completer<Map<String, dynamic>>();
+      _asrPending[initId] = initDone;
+      workerPort.send({
+        'cmd': 'init',
+        'id': initId,
+        'encoderPath': encoderPath,
+        'decoderPath': decoderPath,
+        'tokensPath': tokensPath,
+      });
+
+      final resp = await initDone.future.timeout(const Duration(seconds: 25));
+      if (resp['ok'] == true) {
+        _asrWorkerPort = workerPort;
+        _localAsrInstalled = true;
+        return true;
+      }
+      _asrWorkerPort = null;
+      _localAsrInstalled = false;
+      return false;
+    } catch (_) {
+      _asrWorkerPort = null;
+      _localAsrInstalled = false;
+      return false;
+    }
+  }
+
+  /// One-tap download of local offline Whisper-tiny.en INT8 ASR pack (~115MB archive, extracts INT8 models only!)
+  Future<void> downloadLocalAsrModel({
+    required void Function(double progress, String statusText) onProgress,
+  }) async {
+    if (_downloadingLocalAsr) return;
+    _downloadingLocalAsr = true;
+    try {
+      final root = await _localAsrRootDir();
+      if (!root.existsSync()) root.createSync(recursive: true);
+      final archiveFile = File('${root.path}/whisper_tiny_en.tar.bz2');
+
+      bool downloaded = false;
+      Object? lastErr;
+      for (int i = 0; i < localAsrPackUrls.length; i++) {
+        final url = localAsrPackUrls[i];
+        onProgress(
+          0.02,
+          i == 0
+              ? '正在通过国内加速节点下载本地离线英语识别包...'
+              : '正在切换备用高速线路 (${i + 1}/${localAsrPackUrls.length})...',
+        );
+        final client = http.Client();
+        try {
+          final req = http.Request('GET', Uri.parse(url));
+          final resp =
+              await client.send(req).timeout(const Duration(seconds: 25));
+          if (resp.statusCode < 200 || resp.statusCode >= 300) {
+            throw Exception('HTTP ${resp.statusCode}');
+          }
+          final total = resp.contentLength ?? 120000000;
+          int received = 0;
+          final sink = archiveFile.openWrite();
+          await for (final chunk in resp.stream) {
+            sink.add(chunk);
+            received += chunk.length;
+            final pct = (received / total).clamp(0.0, 1.0);
+            final mb = (received / (1024 * 1024)).toStringAsFixed(1);
+            final totalMb = (total / (1024 * 1024)).toStringAsFixed(1);
+            onProgress(
+              pct * 0.80,
+              '正在下载本地离线英语识别包：$mb / $totalMb MB (${(pct * 100).round()}%)',
+            );
+          }
+          await sink.flush();
+          await sink.close();
+          if (archiveFile.existsSync() && archiveFile.lengthSync() > 5000000) {
+            downloaded = true;
+            break;
+          }
+        } catch (e) {
+          lastErr = e;
+        } finally {
+          client.close();
+        }
+      }
+
+      if (!downloaded) {
+        throw Exception('离线识别包下载失败：$lastErr');
+      }
+
+      onProgress(0.85, '下载完成，正在解压轻量 INT8 极速英语模型...');
+      final targetDirPath = root.path;
+      final archivePath = archiveFile.path;
+
+      await Isolate.run(() {
+        final compressed = File(archivePath).readAsBytesSync();
+        final tarBytes = BZip2Decoder().decodeBytes(compressed);
+        final archive = TarDecoder().decodeBytes(tarBytes);
+        for (final f in archive) {
+          if (!f.isFile) continue;
+          final base = f.name.replaceAll('\\', '/').split('/').last;
+          // Save disk space: only extract INT8 encoder/decoder + tokens.txt!
+          if (base.endsWith('int8.onnx') || base.endsWith('tokens.txt')) {
+            final outFile = File('$targetDirPath/$base');
+            outFile.parent.createSync(recursive: true);
+            outFile.writeAsBytesSync(f.content as List<int>, flush: true);
+          }
+        }
+      });
+
+      if (archiveFile.existsSync()) {
+        await archiveFile.delete();
+      }
+
+      onProgress(0.95, '正在激活本地 0.3 秒极速语音识别引擎...');
+      final ok = await _tryInitInstalledLocalAsr();
+      if (!ok) {
+        throw Exception('离线识别模型解压后未能完成初始化，请重试');
+      }
+      onProgress(1.0, '✅ 本地离线极速语音识别已就绪！（0.3 秒出分）');
+    } finally {
+      _downloadingLocalAsr = false;
+    }
+  }
+
+  Future<String?> _transcribeLocalSherpa(String wavPath) async {
+    if (!isLocalAsrReady) {
+      await _tryInitInstalledLocalAsr();
+    }
+    if (_asrWorkerPort == null) return null;
+    final id = ++_asrSeq;
+    final c = Completer<Map<String, dynamic>>();
+    _asrPending[id] = c;
+    _asrWorkerPort!.send({'cmd': 'decode', 'id': id, 'wavPath': wavPath});
+    final resp = await c.future.timeout(const Duration(seconds: 12));
+    if (resp['ok'] == true) {
+      return (resp['text'] as String? ?? '').trim();
+    }
+    return null;
+  }
+
+  Future<String> _transcribeAliyunDashScope(
     String filePath,
-    AppSettings settings, {
+    String apiKey, {
+    bool forceEnglish = true,
+  }) async {
+    final bytes = await File(filePath).readAsBytes();
+    final dataUri = 'data:audio/wav;base64,${base64Encode(bytes)}';
+    final uri = Uri.parse(
+      'https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions',
+    );
+    final payload = <String, dynamic>{
+      'model': 'qwen3-asr-flash',
+      'messages': [
+        {
+          'role': 'user',
+          'content': [
+            {
+              'type': 'input_audio',
+              'input_audio': {'data': dataUri},
+            },
+          ],
+        },
+      ],
+      if (forceEnglish)
+        'extra_body': {
+          'asr_options': {'language': 'en'},
+        },
+    };
+    final resp = await http
+        .post(
+          uri,
+          headers: {
+            'Authorization': 'Bearer $apiKey',
+            'Content-Type': 'application/json',
+          },
+          body: jsonEncode(payload),
+        )
+        .timeout(const Duration(seconds: 18));
+    if (resp.statusCode < 200 || resp.statusCode >= 300) {
+      throw Exception('阿里百炼识别失败 (${resp.statusCode}): ${resp.body}');
+    }
+    final decoded = jsonDecode(resp.body) as Map<String, dynamic>;
+    final choices = decoded['choices'] as List<dynamic>?;
+    if (choices == null || choices.isEmpty) return '';
+    final msg = choices.first['message'] as Map<String, dynamic>?;
+    return (msg?['content'] as String? ?? '').trim();
+  }
+
+  Future<String> _transcribeOpenAiMultipart({
+    required String url,
+    required String apiKey,
+    required String model,
+    required String filePath,
     bool forceEnglish = true,
     String? contextHint,
   }) async {
-    if (!settings.hasSttKey) {
-      throw Exception('请先在设置页填入 Groq 语音识别 API Key');
-    }
-
-    // Dead-silence guard: if raw mic peak was pure silence (< 2%), avoid Whisper hallucinating "Thank you."
-    if (lastRawPeakPercent > 0 && lastRawPeakPercent < 2) {
-      return '';
-    }
-
-    final uri = Uri.parse(settings.sttApiUrl.trim());
+    final uri = Uri.parse(url);
     final request = http.MultipartRequest('POST', uri)
-      ..headers['Authorization'] = 'Bearer ${settings.sttApiKey.trim()}'
-      ..fields['model'] = settings.sttModel.trim()
+      ..headers['Authorization'] = 'Bearer $apiKey'
+      ..fields['model'] = model
       ..fields['temperature'] = '0'
       ..files.add(await http.MultipartFile.fromPath('file', filePath));
 
@@ -921,6 +1240,116 @@ class VoiceService {
 
     final decoded = jsonDecode(body) as Map<String, dynamic>;
     return (decoded['text'] as String? ?? '').trim();
+  }
+
+  /// V6.2 Unified 4-Engine Speech Recognition Router:
+  /// 1) 'local_sherpa' -> Local 0.3s offline Sherpa-ONNX Whisper-tiny.en (auto-falls back to any saved cloud key if pack not downloaded yet!)
+  /// 2) 'aliyun'       -> Alibaba Cloud DashScope (qwen3-asr-flash, mainland China 1~2s)
+  /// 3) 'groq'         -> Groq Whisper-large-v3-turbo
+  /// 4) 'siliconflow'  -> SiliconFlow SenseVoiceSmall
+  Future<String> transcribeAudioCloud(
+    String filePath,
+    AppSettings settings, {
+    bool forceEnglish = true,
+    String? contextHint,
+  }) async {
+    // Dead-silence guard: if raw mic peak was pure silence (< 2%), avoid hallucinating
+    if (lastRawPeakPercent > 0 && lastRawPeakPercent < 2) {
+      return '';
+    }
+
+    final provider = settings.sttProvider;
+
+    // 1. Primary: Local Offline 0.3s Sherpa-ONNX (when selected & pure English follow-up)
+    if (provider == 'local_sherpa' && forceEnglish) {
+      final localText = await _transcribeLocalSherpa(filePath);
+      if (localText != null) return localText;
+      // Graceful fallback if user hasn't downloaded the offline ASR pack yet:
+      if (settings.aliyunSttApiKey.trim().isNotEmpty) {
+        return _transcribeAliyunDashScope(
+          filePath,
+          settings.aliyunSttApiKey.trim(),
+          forceEnglish: forceEnglish,
+        );
+      }
+      if (settings.groqSttApiKey.trim().isNotEmpty) {
+        return _transcribeOpenAiMultipart(
+          url: 'https://api.groq.com/openai/v1/audio/transcriptions',
+          apiKey: settings.groqSttApiKey.trim(),
+          model: 'whisper-large-v3-turbo',
+          filePath: filePath,
+          forceEnglish: forceEnglish,
+          contextHint: contextHint,
+        );
+      }
+      if (settings.siliconflowSttApiKey.trim().isNotEmpty) {
+        return _transcribeOpenAiMultipart(
+          url: 'https://api.siliconflow.cn/v1/audio/transcriptions',
+          apiKey: settings.siliconflowSttApiKey.trim(),
+          model: 'FunAudioLLM/SenseVoiceSmall',
+          filePath: filePath,
+          forceEnglish: forceEnglish,
+          contextHint: contextHint,
+        );
+      }
+      throw Exception('请先在「设置 → AI 与语音识别」一键下载本地离线识别包，或切换并填入云端语音 API Key');
+    }
+
+    // 2. Alibaba Cloud DashScope (qwen3-asr-flash)
+    if (provider == 'aliyun') {
+      final key = settings.aliyunSttApiKey.trim();
+      if (key.isEmpty) throw Exception('请先在设置页填入「阿里云百炼」API Key');
+      return _transcribeAliyunDashScope(
+        filePath,
+        key,
+        forceEnglish: forceEnglish,
+      );
+    }
+
+    // 3. Groq Whisper
+    if (provider == 'groq') {
+      final key = settings.groqSttApiKey.trim().isNotEmpty
+          ? settings.groqSttApiKey.trim()
+          : settings.sttApiKey.trim();
+      if (key.isEmpty) throw Exception('请先在设置页填入「Groq」API Key');
+      return _transcribeOpenAiMultipart(
+        url: 'https://api.groq.com/openai/v1/audio/transcriptions',
+        apiKey: key,
+        model: 'whisper-large-v3-turbo',
+        filePath: filePath,
+        forceEnglish: forceEnglish,
+        contextHint: contextHint,
+      );
+    }
+
+    // 4. SiliconFlow SenseVoice
+    if (provider == 'siliconflow') {
+      final key = settings.siliconflowSttApiKey.trim().isNotEmpty
+          ? settings.siliconflowSttApiKey.trim()
+          : settings.sttApiKey.trim();
+      if (key.isEmpty) throw Exception('请先在设置页填入「硅基流动」API Key');
+      return _transcribeOpenAiMultipart(
+        url: 'https://api.siliconflow.cn/v1/audio/transcriptions',
+        apiKey: key,
+        model: 'FunAudioLLM/SenseVoiceSmall',
+        filePath: filePath,
+        forceEnglish: forceEnglish,
+        contextHint: contextHint,
+      );
+    }
+
+    // Fallback: legacy custom URL
+    if (settings.sttApiKey.trim().isEmpty) {
+      throw Exception('请先在设置页选择并配置语音识别引擎');
+    }
+    return _transcribeOpenAiMultipart(
+      url: settings.sttApiUrl.trim(),
+      apiKey: settings.sttApiKey.trim(),
+      model: settings.sttModel.trim(),
+      filePath: filePath,
+      forceEnglish: forceEnglish,
+      contextHint: contextHint,
+    );
   }
 
   // ---- Studio-Grade Phonetic Skeleton & Accent-Tolerant Pronunciation Scoring ----

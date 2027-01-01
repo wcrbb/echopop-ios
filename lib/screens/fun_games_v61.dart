@@ -848,8 +848,9 @@ class _FruitSliceGameScreenState extends State<FruitSliceGameScreen>
   int _lives = 3;
   bool _ended = false;
   bool _won = false;
-  int _cooldown = 0;
+  double _cooldownSec = 0.0;
   bool _waveHitRight = false;
+  DateTime _lastFrameTime = DateTime.now();
 
   List<_FlyingFruit> _fruits = [];
   final List<_FruitHalf> _halves = [];
@@ -914,6 +915,7 @@ class _FruitSliceGameScreenState extends State<FruitSliceGameScreen>
       return;
     }
     _waveHitRight = false;
+    _lastFrameTime = DateTime.now();
     final cur = _roundWords[_score];
     final dist = widget.words
         .where((w) => w.word.toLowerCase() != cur.word.toLowerCase())
@@ -922,18 +924,20 @@ class _FruitSliceGameScreenState extends State<FruitSliceGameScreen>
     final wave = [cur, ...dist.take(2)]..shuffle(_rng);
     final picks = List<(String, Color)>.from(_varieties)..shuffle(_rng);
 
+    // Real-time physics (pixels/sec): identical on 60Hz, 90Hz & 120Hz screens!
+    // Gravity = 108 px/s^2, Launch vy = -295 px/s -> peak rises ~400px in 2.7s,
+    // total comfortable airtime ~5.5 seconds!
     _fruits = [
       for (int i = 0; i < wave.length; i++)
         _FlyingFruit(
           word: wave[i],
           emoji: picks[i].$1,
           juice: picks[i].$2,
-          x: 82 + i * 128 + (_rng.nextDouble() - 0.5) * 20,
-          y: 515 + i * 26,
-          vx: i == 0 ? 0.42 : (i == 2 ? -0.42 : (_rng.nextDouble() - 0.5) * 0.3),
-          // Calm slow floaty arc (~3.4s hang time so user can read calmly!)
-          vy: -(6.55 + _rng.nextDouble() * 0.5),
-          vrot: (_rng.nextDouble() - 0.5) * 0.025,
+          x: 84 + i * 126 + (_rng.nextDouble() - 0.5) * 18,
+          y: 515 + i * 24,
+          vx: i == 0 ? 14.0 : (i == 2 ? -14.0 : (_rng.nextDouble() - 0.5) * 10.0),
+          vy: -(285.0 + _rng.nextDouble() * 20.0),
+          vrot: (_rng.nextDouble() - 0.5) * 0.9,
         ),
     ];
     setState(() {});
@@ -941,41 +945,49 @@ class _FruitSliceGameScreenState extends State<FruitSliceGameScreen>
 
   void _step() {
     if (_ended) return;
+    final now = DateTime.now();
+    final dt = (now.difference(_lastFrameTime).inMicroseconds / 1000000.0)
+        .clamp(0.004, 0.05);
+    _lastFrameTime = now;
+
     bool allGone = true;
     for (final fr in _fruits) {
       if (fr.sliced) continue;
-      fr.x += fr.vx;
-      fr.y += fr.vy;
-      fr.vy += 0.068;
-      fr.rot += fr.vrot;
+      fr.x += fr.vx * dt;
+      fr.y += fr.vy * dt;
+      fr.vy += 108.0 * dt;
+      fr.rot += fr.vrot * dt;
       if (fr.y < 570) allGone = false;
     }
 
     for (final h in _halves) {
-      h.x += h.vx;
-      h.y += h.vy;
-      h.vy += 0.32;
-      h.rot += h.vrot;
-      h.life -= 0.024;
+      h.x += h.vx * dt;
+      h.y += h.vy * dt;
+      h.vy += 420.0 * dt;
+      h.rot += h.vrot * dt;
+      h.life -= 1.15 * dt;
     }
     _halves.removeWhere((h) => h.life <= 0);
 
     for (final d in _drops) {
-      d.x += d.vx;
-      d.y += d.vy;
-      d.vy += 0.2;
-      d.life -= 0.032;
+      d.x += d.vx * dt;
+      d.y += d.vy * dt;
+      d.vy += 320.0 * dt;
+      d.life -= 1.5 * dt;
     }
     _drops.removeWhere((d) => d.life <= 0);
 
     for (final t in _trail) {
-      t.life -= 0.09;
+      t.life -= 4.8 * dt;
     }
     _trail.removeWhere((t) => t.life <= 0);
 
-    if (_cooldown > 0) {
-      _cooldown--;
-      if (_cooldown == 0) _spawnWave();
+    if (_cooldownSec > 0) {
+      _cooldownSec -= dt;
+      if (_cooldownSec <= 0) {
+        _cooldownSec = 0;
+        _spawnWave();
+      }
     } else if (allGone) {
       if (!_waveHitRight) {
         _lives--;
@@ -1015,25 +1027,25 @@ class _FruitSliceGameScreenState extends State<FruitSliceGameScreen>
           isLeft: true,
           x: fr.x - 10,
           y: fr.y,
-          vx: -3.2,
-          vy: -3.0,
-          vrot: -0.14,
+          vx: -145.0,
+          vy: -130.0,
+          vrot: -4.2,
         ));
         _halves.add(_FruitHalf(
           emoji: fr.emoji,
           isLeft: false,
           x: fr.x + 10,
           y: fr.y,
-          vx: 3.2,
-          vy: -3.0,
-          vrot: 0.14,
+          vx: 145.0,
+          vy: -130.0,
+          vrot: 4.2,
         ));
         for (int k = 0; k < 18; k++) {
           _drops.add(_Spark(
             fr.x,
             fr.y,
-            (_rng.nextDouble() - 0.5) * 9,
-            (_rng.nextDouble() - 0.5) * 9,
+            (_rng.nextDouble() - 0.5) * 320.0,
+            (_rng.nextDouble() - 0.5) * 320.0,
             fr.juice,
           ));
         }
@@ -1044,7 +1056,7 @@ class _FruitSliceGameScreenState extends State<FruitSliceGameScreen>
           FeedbackService.instance.correct();
           widget.voice.speak(cur.word, slow: false);
           _showToast('⚔️ 切中 ${cur.word}！');
-          _cooldown = 36;
+          _cooldownSec = 0.68;
         } else {
           _lives--;
           FeedbackService.instance.wrong();

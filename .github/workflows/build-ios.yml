@@ -14,9 +14,9 @@ permissions:
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
-  RELEASE_TAG: v6.1.0
-  IPA_NAME: 开口说-iOS-v6.1.0.ipa
-  APK_NAME: 开口说-Android-v6.1.0.apk
+  RELEASE_TAG: v6.2.0
+  IPA_NAME: 开口说-iOS-v6.2.0.ipa
+  APK_NAME: 开口说-Android-v6.2.0.apk
 
 jobs:
   check-needed:
@@ -85,7 +85,7 @@ jobs:
       - name: Build Unsigned Release iOS App
         run: |
           set -o pipefail
-          if ! flutter build ios --release --no-codesign --build-name=6.1.0 --build-number=33 2>&1 | tee build.log; then
+          if ! flutter build ios --release --no-codesign --build-name=6.2.0 --build-number=34 2>&1 | tee build.log; then
             echo "### Flutter iOS 编译错误明细" >> $GITHUB_STEP_SUMMARY
             echo '```text' >> $GITHUB_STEP_SUMMARY
             grep -E "Error:|error:|fatal error:" build.log | head -n 50 >> $GITHUB_STEP_SUMMARY || tail -n 60 build.log >> $GITHUB_STEP_SUMMARY
@@ -105,17 +105,17 @@ jobs:
       - name: Upload IPA to Actions Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: echopop-ios-v6.1.0-ipa
-          path: dist/开口说-iOS-v6.1.0.ipa
+          name: echopop-ios-v6.2.0-ipa
+          path: dist/开口说-iOS-v6.2.0.ipa
           if-no-files-found: error
 
       - name: Publish iOS IPA to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v6.1.0
-          name: "开口说 EchoPop V6.1.0 (iOS IPA + Android APK 双端直装)"
-          body: "iPhone / iPad 下载 `开口说-iOS-v6.1.0.ipa`（万能签/全能签本地签名），安卓平板/手机下载 `开口说-Android-v6.1.0.apk` 直接安装。V6.1.0 重磅升级：底部新增独立「游戏大厅」导航栏与全部 7 款 3D 实景海报封面、上线 4 款全新物理益智游戏（词塔弹弓/词汇果切/词箱归位/天降接词）及 3D 立体消消乐、学习时长前台实时刷新、合并顶部唯一 🔥 连续+累计打卡月历、任意复习重学均计入今日打卡、新增独立「自由复习中心」（昨天/指定范围/全词打乱随机/遗忘曲线）！"
-          files: dist/开口说-iOS-v6.1.0.ipa
+          tag_name: v6.2.0
+          name: "开口说 EchoPop V6.2.0 (iOS IPA + Android APK 双端直装)"
+          body: "iPhone / iPad 下载 `开口说-iOS-v6.2.0.ipa`（万能签/全能签本地签名），安卓平板/手机下载 `开口说-Android-v6.2.0.apk` 直接安装。V6.2.0 极速体验升级：新增「4 选 1 语音识别引擎」（本地离线 0.3 秒极速识别 + 阿里云百炼通义千问 ASR + Groq + 硅基流动，各家 API Key 独立保存互不覆盖）、彻底修复新词双语朗读念出英文词性前缀问题并默认开启、重构切水果为真实时间差物理引擎彻底解决 120Hz 高刷屏过快问题！"
+          files: dist/开口说-iOS-v6.2.0.ipa
           overwrite_files: true
 
   build-apk:
@@ -145,7 +145,7 @@ jobs:
 
       - name: Build Release Android APK
         run: |
-          flutter build apk --release --build-name=6.1.0 --build-number=33
+          flutter build apk --release --build-name=6.2.0 --build-number=34
           mkdir -p dist
           cp build/app/outputs/flutter-apk/app-release.apk "dist/$APK_NAME"
           ls -lh "dist/$APK_NAME"
@@ -153,14 +153,14 @@ jobs:
       - name: Upload APK to Actions Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: echopop-android-v6.1.0-apk
-          path: dist/开口说-Android-v6.1.0.apk
+          name: echopop-android-v6.2.0-apk
+          path: dist/开口说-Android-v6.2.0.apk
           if-no-files-found: error
 
       - name: Publish Android APK to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v6.1.0
-          name: "开口说 EchoPop V6.1.0 (iOS IPA + Android APK 双端直装)"
-          files: dist/开口说-Android-v6.1.0.apk
+          tag_name: v6.2.0
+          name: "开口说 EchoPop V6.2.0 (iOS IPA + Android APK 双端直装)"
+          files: dist/开口说-Android-v6.2.0.apk
           overwrite_files: true

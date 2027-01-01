@@ -71,6 +71,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late bool _enableBilingualWordAudio;
   late TextEditingController _customGoalCtrl;
   String? _activeSection; // null = main grouped hub, or 'goal'|'voice'|'appearance'|'sync'|'api'|'changelog'
+  late String _sttProvider;
+  late TextEditingController _aliyunKeyCtrl;
+  late TextEditingController _groqKeyCtrl;
+  late TextEditingController _sfKeyCtrl;
+  double _localAsrProgress = 0.0;
+  String? _localAsrStatusMsg;
 
   bool _obscureLlmKey = true;
   bool _obscureSttKey = true;
@@ -117,6 +123,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _dailyGoalMinutes = s.dailyGoalMinutes;
     _enableBilingualWordAudio = s.enableBilingualWordAudio;
     _customGoalCtrl = TextEditingController(text: '${s.dailyGoalMinutes}');
+    _sttProvider = s.sttProvider;
+    _aliyunKeyCtrl = TextEditingController(text: s.aliyunSttApiKey);
+    _groqKeyCtrl = TextEditingController(text: s.groqSttApiKey);
+    _sfKeyCtrl = TextEditingController(text: s.siliconflowSttApiKey);
     _lanHosting = _lanSync.isHosting;
     _myWifiIp = _lanSync.localIp;
     if (_lanHosting && _myWifiIp != null) {
@@ -134,6 +144,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _sttModelCtrl.dispose();
     _lanIpCtrl.dispose();
     _customGoalCtrl.dispose();
+    _aliyunKeyCtrl.dispose();
+    _groqKeyCtrl.dispose();
+    _sfKeyCtrl.dispose();
     if (_testingMic) {
       widget.voice.stopRecording(tailDelayMs: 0);
     }
@@ -342,6 +355,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       reminderSmartStop: _reminderSmartStop,
       dailyGoalMinutes: _dailyGoalMinutes.clamp(1, 300),
       enableBilingualWordAudio: _enableBilingualWordAudio,
+      sttProvider: _sttProvider,
+      aliyunSttApiKey: _aliyunKeyCtrl.text.trim(),
+      groqSttApiKey: _groqKeyCtrl.text.trim(),
+      siliconflowSttApiKey: _sfKeyCtrl.text.trim(),
     );
     await widget.onSave(updated);
     if (!mounted) return;
@@ -508,7 +525,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         Icons.history_edu_rounded,
         const Color(0xFF64748B),
         '版本更新记录',
-        '当前版本 V6.1.0 · 查看每次功能升级与修复明细',
+        '当前版本 V6.2.0 · 查看每次功能升级与修复明细',
       ),
     ];
 
@@ -1331,66 +1348,222 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
       const SizedBox(height: 20),
       const Text(
-        '🎙️ 语音识别配置（强烈推荐 Groq 满血 Whisper）',
+        '🎙️ 语音识别引擎（点选左侧圆点即切换，各家 Key 独立保存互不覆盖）',
         style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
       ),
-      const SizedBox(height: 8),
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          ActionChip(
-            label: const Text('⚡ Groq 免费满血 Whisper（推荐）'),
-            onPressed: () => setState(() {
-              _sttUrlCtrl.text =
-                  'https://api.groq.com/openai/v1/audio/transcriptions';
-              _sttModelCtrl.text = 'whisper-large-v3-turbo';
-            }),
-          ),
-          ActionChip(
-            label: const Text('硅基流动 SenseVoice'),
-            onPressed: () => setState(() {
-              _sttUrlCtrl.text =
-                  'https://api.siliconflow.cn/v1/audio/transcriptions';
-              _sttModelCtrl.text = 'FunAudioLLM/SenseVoiceSmall';
-            }),
-          ),
-        ],
-      ),
       const SizedBox(height: 10),
-      TextField(
-        controller: _sttUrlCtrl,
-        decoration: const InputDecoration(
-          labelText: '语音识别接口地址',
-          border: OutlineInputBorder(),
+      _buildSttEngineCard(
+        cs: cs,
+        id: 'local_sherpa',
+        title: '⚡ 本地离线极速识别（强烈推荐 · 0.3 秒出分）',
+        subtitle: widget.voice.isLocalAsrReady
+            ? '✅ 离线模型已就绪！永久免费、零排队、断网也能秒速判分'
+            : '下载一次轻量英语模型（~115MB），以后跟读说完不到半秒直接出分',
+        extra: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (!widget.voice.isLocalAsrReady) ...[
+              if (widget.voice.isDownloadingLocalAsr) ...[
+                LinearProgressIndicator(
+                  value: _localAsrProgress.clamp(0.02, 1.0),
+                  minHeight: 7,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                const SizedBox(height: 6),
+              ] else
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFF28C76F),
+                  ),
+                  onPressed: _downloadLocalAsrInSettings,
+                  icon: const Icon(Icons.download_rounded, size: 18),
+                  label: const Text('一键免费下载本地离线识别包'),
+                ),
+            ],
+            if (_localAsrStatusMsg != null) ...[
+              const SizedBox(height: 6),
+              Text(
+                _localAsrStatusMsg!,
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFF1E9E54),
+                ),
+              ),
+            ],
+          ],
         ),
       ),
       const SizedBox(height: 10),
-      TextField(
-        controller: _sttModelCtrl,
-        decoration: const InputDecoration(
-          labelText: '语音识别模型',
-          border: OutlineInputBorder(),
-        ),
+      _buildSttEngineCard(
+        cs: cs,
+        id: 'aliyun',
+        title: '🇨🇳 阿里云百炼（通义千问 ASR · 国内 1~2 秒）',
+        subtitle: '北京直连不卡顿 · 模型：qwen3-asr-flash',
+        keyController: _aliyunKeyCtrl,
+        keyHint: '粘贴你的阿里云百炼 DashScope API Key (sk-...)',
       ),
       const SizedBox(height: 10),
-      TextField(
-        controller: _sttKeyCtrl,
-        obscureText: _obscureSttKey,
-        decoration: InputDecoration(
-          labelText: '语音识别 API Key（粘贴你的 Groq Key）',
-          border: const OutlineInputBorder(),
-          suffixIcon: IconButton(
-            icon: Icon(_obscureSttKey ? Icons.visibility_off : Icons.visibility),
-            onPressed: () => setState(() => _obscureSttKey = !_obscureSttKey),
-          ),
-        ),
+      _buildSttEngineCard(
+        cs: cs,
+        id: 'groq',
+        title: '⚡ Groq 满血 Whisper',
+        subtitle: '海外高速节点 · 模型：whisper-large-v3-turbo',
+        keyController: _groqKeyCtrl,
+        keyHint: '粘贴你的 Groq API Key (gsk_...)',
+      ),
+      const SizedBox(height: 10),
+      _buildSttEngineCard(
+        cs: cs,
+        id: 'siliconflow',
+        title: '🌊 硅基流动 SenseVoice',
+        subtitle: '国内云端备选 · 模型：FunAudioLLM/SenseVoiceSmall',
+        keyController: _sfKeyCtrl,
+        keyHint: '粘贴你的硅基流动 API Key (sk-...)',
       ),
     ];
   }
 
+  Future<void> _downloadLocalAsrInSettings() async {
+    setState(() {
+      _localAsrProgress = 0.02;
+      _localAsrStatusMsg = '准备连接高速节点下载本地离线英语识别包...';
+    });
+    try {
+      await widget.voice.downloadLocalAsrModel(
+        onProgress: (p, msg) {
+          if (!mounted) return;
+          setState(() {
+            _localAsrProgress = p;
+            _localAsrStatusMsg = msg;
+          });
+        },
+      );
+      if (mounted) {
+        setState(() {
+          _sttProvider = 'local_sherpa';
+          _localAsrStatusMsg = '✅ 已就绪并切换为本地 0.3 秒极速识别！记得点右上角「保存」';
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _localAsrStatusMsg = '⚠️ 下载失败：$e');
+      }
+    }
+  }
+
+  Widget _buildSttEngineCard({
+    required ColorScheme cs,
+    required String id,
+    required String title,
+    required String subtitle,
+    TextEditingController? keyController,
+    String? keyHint,
+    Widget? extra,
+  }) {
+    final selected = _sttProvider == id;
+    return GestureDetector(
+      onTap: () {
+        FeedbackService.instance.select();
+        setState(() => _sttProvider = id);
+      },
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: selected
+              ? const Color(0xFFEAFBF0)
+              : cs.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: selected
+                ? const Color(0xFF28C76F)
+                : cs.outlineVariant.withValues(alpha: 0.55),
+            width: selected ? 2 : 1,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  selected
+                      ? Icons.radio_button_checked_rounded
+                      : Icons.radio_button_unchecked_rounded,
+                  color: selected
+                      ? const Color(0xFF1E9E54)
+                      : cs.onSurfaceVariant,
+                  size: 22,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 13.5,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            if (extra != null) ...[
+              const SizedBox(height: 10),
+              extra,
+            ],
+            if (keyController != null) ...[
+              const SizedBox(height: 10),
+              TextField(
+                controller: keyController,
+                obscureText: _obscureSttKey,
+                decoration: InputDecoration(
+                  hintText: keyHint,
+                  isDense: true,
+                  filled: true,
+                  fillColor: Colors.white,
+                  border: const OutlineInputBorder(),
+                  suffixIcon: IconButton(
+                    icon: Icon(
+                      _obscureSttKey ? Icons.visibility_off : Icons.visibility,
+                      size: 18,
+                    ),
+                    onPressed: () =>
+                        setState(() => _obscureSttKey = !_obscureSttKey),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
   List<Widget> _buildChangelogSection(ColorScheme cs) {
     const logs = [
+      (
+        'V6.2.0',
+        '2027-01-01',
+        '4 选 1 极速语音识别引擎、纯净双语朗读与切水果 120Hz 慢速修复',
+        [
+          '新增「4 选 1 语音识别引擎」：支持本地离线 0.3 秒极速识别（永久免费）、阿里云百炼通义千问 ASR（国内 1~2 秒）、Groq 与硅基流动，点选单选框即切且各家 API Key 独立保存互不覆盖',
+          '彻底修复新词英汉双语朗读念出 pron./excl./n./v. 等英文词性前缀的问题，并默认开启纯净双语朗读',
+          '重构词汇果切物理引擎为真实时间差驱动，彻底解决 120Hz 高刷屏水果飞太快的问题，单波优雅滞空约 5.5 秒从容切词',
+        ],
+      ),
       (
         'V6.1.0',
         '2026-12-28',
@@ -1483,7 +1656,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             color: cs.surfaceContainerLow,
             borderRadius: BorderRadius.circular(18),
             border: Border.all(
-              color: log.$1 == 'V6.1.0'
+              color: log.$1 == 'V6.2.0'
                   ? const Color(0xFF28C76F).withValues(alpha: 0.65)
                   : cs.outlineVariant.withValues(alpha: 0.5),
             ),
@@ -1499,7 +1672,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       vertical: 3,
                     ),
                     decoration: BoxDecoration(
-                      color: log.$1 == 'V6.1.0'
+                      color: log.$1 == 'V6.2.0'
                           ? const Color(0xFF28C76F)
                           : cs.primaryContainer,
                       borderRadius: BorderRadius.circular(999),
@@ -1509,7 +1682,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       style: TextStyle(
                         fontWeight: FontWeight.w900,
                         fontSize: 12,
-                        color: log.$1 == 'V6.1.0'
+                        color: log.$1 == 'V6.2.0'
                             ? Colors.white
                             : cs.onPrimaryContainer,
                       ),
